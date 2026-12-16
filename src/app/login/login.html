@@ -1,0 +1,49 @@
+<div class="min-h-screen flex items-center justify-center bg-gray-100 dark:bg-gray-900 px-4 transition-colors duration-300">
+  <div class="max-w-md w-full bg-white dark:bg-gray-800 rounded-lg shadow-md p-8">
+    <h1 class="text-2xl font-bold mb-6 text-center text-gray-800 dark:text-gray-100">Login to BG-Tracker</h1>
+    
+    <form (ngSubmit)="onSubmit()" #loginForm="ngForm" class="space-y-4">
+      <div>
+        <label for="email" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email</label>
+        <input 
+          type="email" 
+          id="email" 
+          name="email" 
+          [(ngModel)]="email" 
+          required 
+          email
+          #emailModel="ngModel"
+          class="w-full px-3 py-2 text-gray-900 dark:text-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          [class.border-red-500]="emailModel.invalid && emailModel.touched"
+        >
+      </div>
+
+      <div>
+        <label for="password" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
+        <input 
+          type="password" 
+          id="password" 
+          name="password" 
+          [(ngModel)]="password" 
+          required
+          #passwordModel="ngModel"
+          class="w-full px-3 py-2 text-gray-900 dark:text-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          [class.border-red-500]="passwordModel.invalid && passwordModel.touched"
+        >
+      </div>
+
+      <div *ngIf="error()" class="p-3 text-sm text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/30 rounded-md">
+        {{ error() }}
+      </div>
+
+      <button 
+        type="submit" 
+        [disabled]="loginForm.invalid || loading()"
+        class="w-full py-2 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-md transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        <span *ngIf="!loading()">Login</span>
+        <span *ngIf="loading()">Logging in...</span>
+      </button>
+    </form>
+  </div>
+</div>
