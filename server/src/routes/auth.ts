@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { AuthService } from '../services/auth.service';
+import { AuthService } from '../services/auth.service.js';
 import { AuthError } from '../types/index.js';
 import type { RegisterInput, LoginInput } from '../types/index.js';
 

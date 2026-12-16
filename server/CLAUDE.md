@@ -110,7 +110,7 @@ Request → CORS → JWT verify (if protected) → Route handler → Service →
 | `SUPABASE_URL`               | Yes      | Supabase project URL                     |
 | `SUPABASE_ANON_KEY`          | Yes      | Supabase public/anon key                 |
 | `SUPABASE_SERVICE_ROLE_KEY`  | Yes      | Supabase service role key (server-only)  |
-| `JWT_SECRET`                 | Yes      | Secret for signing JWTs                  |
+| `JWT_SECRET`                 | Yes      | Secret for signing JWTs. With `NODE_ENV=production` (set by `npm start`), the server won't start if it's missing or a placeholder |
 | `JWT_EXPIRES_IN`             | No       | JWT expiry (default: 7d)                 |
 | `CORS_ORIGIN`                | No       | Allowed CORS origin (default: localhost:4200) |
 
