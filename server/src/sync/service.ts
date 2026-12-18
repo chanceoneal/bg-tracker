@@ -139,3 +139,64 @@ export async function push(db: D1Database, userId: string, mutations: Mutation[]
   if (statements.length > 0) await db.batch(statements);
   return results;
 }
+
+export type SyncRecord = {
+  id: string;
+  userId: string;
+  updatedSeq: number;
+  deleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+} & Record<string, unknown>;
+
+export const PULL_PAGE_SIZE = 500;
+
+/**
+ * Returns the records a user can see that changed after `since`, oldest change first, at most
+ * `pageSize` in total across all tables. Every table and the current sequence are read in one
+ * batch, so the number of D1 calls does not grow with the number of registered tables.
+ */
+export async function pull(
+  db: D1Database,
+  userId: string,
+  since: number,
+  pageSize: number = PULL_PAGE_SIZE,
+): Promise<{ changes: Record<string, SyncRecord[]>; cursor: number; hasMore: boolean }> {
+  const tables = Object.values(SYNCED_TABLES);
+  const statements = tables.map((table) => {
+    const fields = Object.entries(table.fields);
+    const columns = ['id', 'user_id', 'updated_seq', 'deleted', 'created_at', 'updated_at', ...fields.map(([, column]) => column)];
+    return db
+      .prepare(
+        `SELECT ${columns.join(', ')} FROM ${table.name} WHERE (${table.visibility.sql}) AND updated_seq > ? ORDER BY updated_seq LIMIT ?`,
+      )
+      .bind(...table.visibility.params(userId), since, pageSize + 1);
+  });
+  statements.push(db.prepare('SELECT seq FROM sync_seq WHERE id = 1'));
+  const results = await db.batch<Record<string, unknown>>(statements);
+
+  const all: { table: string; record: SyncRecord }[] = [];
+  tables.forEach((table, i) => {
+    for (const row of results[i].results) {
+      const record: SyncRecord = {
+        id: row['id'] as string,
+        userId: row['user_id'] as string,
+        updatedSeq: row['updated_seq'] as number,
+        deleted: row['deleted'] === 1,
+        createdAt: row['created_at'] as string,
+        updatedAt: row['updated_at'] as string,
+      };
+      for (const [field, column] of Object.entries(table.fields)) record[field] = row[column];
+      all.push({ table: table.name, record });
+    }
+  });
+  all.sort((a, b) => a.record.updatedSeq - b.record.updatedSeq);
+
+  const kept = all.slice(0, pageSize);
+  const changes: Record<string, SyncRecord[]> = Object.fromEntries(tables.map((t) => [t.name, []]));
+  for (const { table, record } of kept) changes[table].push(record);
+
+  const currentSeq = (results[tables.length].results[0]?.['seq'] as number | undefined) ?? 0;
+  const cursor = kept.length > 0 ? kept[kept.length - 1].record.updatedSeq : currentSeq;
+  return { changes, cursor, hasMore: all.length > kept.length };
+}

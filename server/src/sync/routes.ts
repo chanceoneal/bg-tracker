@@ -4,7 +4,8 @@ import * as v from 'valibot';
 import type { AppEnv } from '../env.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { rejectInvalid } from '../validation.js';
-import { push } from './service.js';
+import { ApiError } from '../errors.js';
+import { pull, push } from './service.js';
 
 const MAX_MUTATIONS = 100;
 
@@ -29,4 +30,9 @@ export const syncRoutes = new Hono<AppEnv>()
   .post('/push', sValidator('json', pushSchema, rejectInvalid), async (c) => {
     const { mutations } = c.req.valid('json');
     return c.json({ results: await push(c.env.DB, c.get('user').userId, mutations) });
+  })
+  .get('/pull', async (c) => {
+    const raw = c.req.query('since') ?? '';
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new ApiError('Invalid cursor', 400);
+    return c.json(await pull(c.env.DB, c.get('user').userId, Number(raw)));
   });
