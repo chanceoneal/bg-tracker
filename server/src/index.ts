@@ -4,6 +4,7 @@ import { onError } from './errors.js';
 import { authRoutes } from './auth/routes.js';
 import { gamesRoutes } from './games/routes.js';
 import { imageRoutes } from './images/routes.js';
+import { syncRoutes } from './sync/routes.js';
 
 const api = new Hono<AppEnv>();
 api.use('*', async (c, next) => {
@@ -13,6 +14,7 @@ api.use('*', async (c, next) => {
 api.get('/health', (c) => c.json({ status: 'ok' }));
 api.route('/auth', authRoutes);
 api.route('/games', gamesRoutes);
+api.route('/sync', syncRoutes);
 api.notFound((c) => c.json({ error: 'Not found' }, 404));
 api.onError(onError);
 
