@@ -1,3 +1,5 @@
+import { ApiError } from './errors.js';
+
 export type Env = {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -18,3 +20,21 @@ export type AppEnv = {
   Bindings: Env;
   Variables: { user: TokenPayload };
 };
+
+const DEV_JWT_SECRET = 'dev-secret-change-in-production';
+
+// These values are in the repo, so anyone who can read it could forge tokens.
+const PUBLIC_JWT_SECRETS = [DEV_JWT_SECRET, 'your-jwt-secret-change-in-production'];
+
+/** Returns the JWT secret, refusing a missing or public one in production. */
+export function assertJwtSecret(env: Env): string {
+  const secret = env.JWT_SECRET;
+  if (env.ENVIRONMENT === 'production') {
+    if (!secret || PUBLIC_JWT_SECRETS.includes(secret)) {
+      console.error('JWT_SECRET must be set to a private value in production.');
+      throw new ApiError('Server misconfigured', 500);
+    }
+    return secret;
+  }
+  return secret || DEV_JWT_SECRET;
+}

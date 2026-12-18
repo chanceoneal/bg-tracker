@@ -1,12 +1,13 @@
 import type { D1Migration } from '@cloudflare/vitest-plugin';
-import type { Env } from '../src/env.js';
+import type { Env as AppBindings } from '../src/env.js';
 
 declare global {
   namespace Cloudflare {
-    interface Env extends import('../src/env.js').Env {
+    interface Env extends AppBindings {
       TEST_MIGRATIONS: D1Migration[];
+    }
+    interface GlobalProps {
+      mainModule: typeof import('../src/index.js');
     }
   }
 }
-
-export type { Env };

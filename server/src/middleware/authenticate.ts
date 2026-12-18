@@ -1,0 +1,14 @@
+import type { MiddlewareHandler } from 'hono';
+import { verifyToken } from '../auth/tokens.js';
+import type { AppEnv } from '../env.js';
+import { ApiError } from '../errors.js';
+
+/** Requires `Authorization: Bearer <token>` and puts the token's payload in `c.get('user')`. */
+export const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const header = c.req.header('Authorization') ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
+  const payload = token ? await verifyToken(token, c.env) : null;
+  if (!payload) throw new ApiError('Unauthorized', 401);
+  c.set('user', payload);
+  await next();
+};
