@@ -36,3 +36,7 @@ export async function registerUser(
   const body = await res.json<{ token: string; user: TestUser }>();
   return { ...body, password: input.password };
 }
+
+export function auth(token: string): RequestInit {
+  return { headers: { Authorization: `Bearer ${token}` } };
+}
