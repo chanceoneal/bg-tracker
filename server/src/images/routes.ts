@@ -14,7 +14,7 @@ function upstreamUrl(pathname: string): URL | null {
   } catch {
     return null;
   }
-  if (!rest || rest.includes(':') || rest.includes('\\') || rest.split('/').some((s) => s === '' || s === '..' || s === '.')) {
+  if (!rest || /^[a-z][a-z0-9+.-]*:/i.test(rest) || rest.includes('\\') || rest.split('/').some((s) => s === '' || s === '..' || s === '.')) {
     return null;
   }
   const url = new URL(rest, `https://${UPSTREAM_HOST}/`);

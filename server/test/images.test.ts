@@ -18,7 +18,15 @@ describe('image proxy', () => {
     expect(String(spy.mock.calls[0][0])).toBe('https://cf.geekdo-images.com/abc/pic1.png');
   });
 
-  it.each(['/img/bgg/..%2F..%2Fevil.com/x', '/img/bgg//evil.com/x', '/img/bgg/https:%2F%2Fevil.com/x', '/img/bgg/a%5Cb/x'])(
+  it('proxies a path with a colon after the first segment', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => png());
+    const path = 'pic1__thumb/img/hash=/fit-in/200x150/filters:strip_icc()/pic1.jpg';
+    const res = await api(`/img/bgg/${path}`);
+    expect(res.status).toBe(200);
+    expect(String(spy.mock.calls[0][0])).toBe(`https://cf.geekdo-images.com/${path}`);
+  });
+
+  it.each(['/img/bgg/..%2F..%2Fevil.com/x', '/img/bgg//evil.com/x', '/img/bgg/https:%2F%2Fevil.com/x', '/img/bgg/javascript:alert(1)', '/img/bgg/a%5Cb/x'])(
     'never fetches another host (%s)',
     async (path) => {
       const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => png());
