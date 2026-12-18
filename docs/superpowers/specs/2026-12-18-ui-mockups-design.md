@@ -41,7 +41,7 @@ See the screens before they are built, so layout problems are fixed in a picture
 ## Where it goes
 
 - `docs/mockups/index.html`, one self-contained file with no build step, opened directly in a browser.
-- Also published as a private Claude artifact, so it can be opened on a phone.
+- Also kept as a private Claude artifact, so it can be opened on a phone: https://claude.ai/artifact/VzY4un7ZTj2qodkaD8ViCj. Each screen has its own address, such as `#picker` or `#game-page`.
 - Each piece's design links to the screens it implements.
 
 ## Left to the builder
