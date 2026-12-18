@@ -18,8 +18,7 @@ export interface AuthResponse {
 export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
-  // private readonly apiUrl = '/api/auth'; // Assuming the backend is proxied
-  private readonly apiUrl = 'http://localhost:3000/api/auth';
+  private readonly apiUrl = '/api/auth';
   readonly authenticated = signal(this.isAuthenticated());
   readonly loggingIn = signal(false);
   readonly loginError = signal<string | null>(null);
