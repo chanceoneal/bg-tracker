@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@hono/standard-validator": "^0.4.2",
+    "fast-xml-parser": "^5.12.1",
     "hono": "^5.0.3",
     "valibot": "^1.6.0"
   },
