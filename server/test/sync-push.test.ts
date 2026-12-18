@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { api, auth, jsonPost, registerUser } from './helpers.js';
 
 type Row = { id: string; user_id: string; name: string; matched_bgg_id: number | null; updated_seq: number; deleted: number };
@@ -142,5 +142,47 @@ describe('POST /api/sync/push', () => {
     const { token } = await registerUser();
     expect((await push(token, [])).status).toBe(400);
     expect((await push(token, [{ nope: true }])).status).toBe(400);
+  });
+
+  it('lets later mutations see earlier ones in the same request', async () => {
+    const { token, user } = await registerUser();
+    const id = crypto.randomUUID();
+    const res = await push(token, [upsert(id, 'First'), upsert(id, 'Second', { matchedBggId: 7 })]);
+    const { results } = await res.json<{ results: { status: string }[] }>();
+    expect(results.map((r) => r.status)).toEqual(['ok', 'ok']);
+    expect(await row(id)).toMatchObject({ user_id: user.id, name: 'Second', matched_bgg_id: 7, deleted: 0 });
+  });
+
+  it('applies a mutationId repeated inside one request once', async () => {
+    const { token } = await registerUser();
+    const id = crypto.randomUUID();
+    const mutationId = crypto.randomUUID();
+    const res = await push(token, [upsert(id, 'Once', {}, mutationId), upsert(id, 'Twice', {}, mutationId)]);
+    const { results } = await res.json<{ results: { status: string }[] }>();
+    expect(results.map((r) => r.status)).toEqual(['ok', 'ok']);
+    expect((await row(id))!.name).toBe('Once');
+  });
+
+  it('applies create, delete and revive of one id in order within a request', async () => {
+    const { token } = await registerUser();
+    const id = crypto.randomUUID();
+    const del = { mutationId: crypto.randomUUID(), table: 'placeholder_games', op: 'delete', record: { id } };
+    await push(token, [upsert(id, 'A'), del]);
+    expect((await row(id))!.deleted).toBe(1);
+    await push(token, [upsert(id, 'B')]);
+    expect(await row(id)).toMatchObject({ deleted: 0, name: 'B' });
+  });
+
+  it('uses a small fixed number of D1 calls for 100 mutations', async () => {
+    const { token } = await registerUser();
+    const prepare = vi.spyOn(env.DB, 'prepare');
+    const batch = vi.spyOn(env.DB, 'batch');
+    const res = await push(token, Array.from({ length: 100 }, (_, i) => upsert(crypto.randomUUID(), `Game ${i}`)));
+    expect(res.status).toBe(200);
+    const selects = prepare.mock.calls.filter(([sql]) => /^\s*SELECT/i.test(sql)).length;
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(selects).toBeGreaterThan(0);
+    expect(selects + batch.mock.calls.length).toBeLessThanOrEqual(6);
+    vi.restoreAllMocks();
   });
 });
