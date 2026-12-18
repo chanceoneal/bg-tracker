@@ -1,16 +1,12 @@
-import { buildApp } from './app.js';
-import { config } from './config.js';
+import { Hono } from 'hono';
+import type { AppEnv } from './env.js';
+import { onError } from './errors.js';
 
-async function main() {
-  const app = await buildApp();
+const app = new Hono<AppEnv>().basePath('/api');
 
-  try {
-    await app.listen({ port: config.port, host: config.host });
-    app.log.info(`Server running at http://${config.host}:${config.port}`);
-  } catch (err) {
-    app.log.error(err);
-    process.exit(1);
-  }
-}
+app.get('/health', (c) => c.json({ status: 'ok' }));
 
-main();
+app.notFound((c) => c.json({ error: 'Not found' }, 404));
+app.onError(onError);
+
+export default app;

@@ -1,26 +1,30 @@
 {
   "name": "bg-tracker-server",
-  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc",
-    "start": "NODE_ENV=production node dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "predev": "mkdir -p ../dist/bg-tracker/browser",
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "pretest": "mkdir -p ../dist/bg-tracker/browser",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply bg-tracker --local",
+    "db:migrate:remote": "wrangler d1 migrations apply bg-tracker --remote",
+    "types": "wrangler types"
   },
   "dependencies": {
-    "@fastify/cors": "^10.0.1",
-    "@fastify/jwt": "^9.0.1",
-    "@supabase/supabase-js": "^2.45.4",
-    "dotenv": "^16.4.5",
-    "fastify": "^5.1.0",
-    "fastify-plugin": "^5.0.1"
+    "@hono/standard-validator": "^0.4.2",
+    "hono": "^5.0.3",
+    "valibot": "^1.6.0"
   },
   "devDependencies": {
-    "@types/node": "^22.9.0",
-    "pino-pretty": "^11.3.0",
-    "tsx": "^4.19.2",
-    "typescript": "^5.6.3"
+    "@cloudflare/vitest-plugin": "^1.13.0",
+    "@cloudflare/workers-types": "^5.20261216.1",
+    "@vitest/runner": "^4.1.12",
+    "@vitest/snapshot": "^4.1.12",
+    "typescript": "~5.9",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.176.0"
   }
 }
