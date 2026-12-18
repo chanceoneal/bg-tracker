@@ -16,7 +16,7 @@
     {
       "binding": "DB",
       "database_name": "bg-tracker",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "5b2e73c4-593d-412c-93d9-91a9ff6871c6",
       "migrations_dir": "migrations"
     }
   ],
