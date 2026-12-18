@@ -22,6 +22,7 @@
     "@angular/router": "^21.2.0",
     "@angular/service-worker": "^21.2.8",
     "@fortawesome/fontawesome-free": "^7.2.0",
+    "dexie": "^4.4.7",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
@@ -30,6 +31,7 @@
     "@angular/cli": "^21.2.7",
     "@angular/compiler-cli": "^21.2.0",
     "@tailwindcss/postcss": "^4.1.12",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^28.0.0",
     "postcss": "^8.5.3",
     "prettier": "^3.8.1",

@@ -10,3 +10,5 @@ Object.defineProperty(window, 'matchMedia', {
     dispatchEvent: () => false,
   }),
 });
+
+import 'fake-indexeddb/auto';

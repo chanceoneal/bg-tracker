@@ -1,0 +1,37 @@
+import Dexie, { Table } from 'dexie';
+
+import { Game, PlaceholderGame } from '../games/game.types';
+
+export type SyncedTableName = 'placeholder_games';
+export type CachedGame = Game & { cachedAt: number };
+export type RecentGame = { bggId: number; viewedAt: number };
+export type OutboxEntry = {
+  localSeq?: number;
+  mutationId: string;
+  table: SyncedTableName;
+  op: 'upsert' | 'delete';
+  recordId: string;
+  record: { id: string } & Record<string, unknown>;
+  attempts: number;
+};
+export type MetaEntry = { key: 'cursor' | 'lastSyncAt' | 'lastError'; value: unknown };
+
+/** One IndexedDB database per user, so users on the same device never see each other's data. */
+export class AppDb extends Dexie {
+  games!: Table<CachedGame, number>;
+  recentGames!: Table<RecentGame, number>;
+  placeholder_games!: Table<PlaceholderGame, string>;
+  outbox!: Table<OutboxEntry, number>;
+  meta!: Table<MetaEntry, string>;
+
+  constructor(userId: string) {
+    super(`bg-tracker-${userId}`);
+    this.version(1).stores({
+      games: 'bggId, name',
+      recentGames: 'bggId, viewedAt',
+      placeholder_games: 'id, updatedAt',
+      outbox: '++localSeq, [table+recordId]',
+      meta: 'key',
+    });
+  }
+}
