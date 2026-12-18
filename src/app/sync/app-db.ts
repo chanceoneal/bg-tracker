@@ -3,6 +3,10 @@ import Dexie, { Table } from 'dexie';
 import { Game, PlaceholderGame } from '../games/game.types';
 
 export type SyncedTableName = 'placeholder_games';
+/** The fields the server accepts per synced table; local-only fields stay out of the outbox. */
+export const DEVICE_FIELDS: Record<SyncedTableName, string[]> = {
+  placeholder_games: ['id', 'name', 'matchedBggId'],
+};
 export type CachedGame = Game & { cachedAt: number };
 export type RecentGame = { bggId: number; viewedAt: number };
 export type OutboxEntry = {
