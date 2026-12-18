@@ -66,4 +66,27 @@ describe('DbService', () => {
     expect(dbs.db()).toBeNull();
     expect(await Dexie.exists('bg-tracker-A')).toBe(false);
   });
+
+  it('does not reopen a deleted database while the same user stays logged in', async () => {
+    loginAs('A');
+    await dbs.current().placeholder_games.add({ id: 'p1', name: 'Mine', matchedBggId: null, updatedAt: 'x' });
+    await dbs.deleteCurrent();
+    TestBed.tick();
+    expect(dbs.db()).toBeNull();
+    expect(await Dexie.exists('bg-tracker-A')).toBe(false);
+  });
+
+  it('returns the new user\'s database immediately after login and after a switch, without a tick', () => {
+    auth.login({ email: 'A@b.co', password: 'hunter22' });
+    httpTesting
+      .expectOne('/api/auth/login')
+      .flush({ token: 't', user: { id: 'A', email: 'A@b.co', username: 'A' } });
+    expect(dbs.current().name).toBe('bg-tracker-A');
+
+    auth.login({ email: 'B@b.co', password: 'hunter22' });
+    httpTesting
+      .expectOne('/api/auth/login')
+      .flush({ token: 't', user: { id: 'B', email: 'B@b.co', username: 'B' } });
+    expect(dbs.current().name).toBe('bg-tracker-B');
+  });
 });
