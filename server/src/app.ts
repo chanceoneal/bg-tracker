@@ -10,13 +10,16 @@ export async function buildApp() {
   const fastify = Fastify({
     logger: {
       level: 'info',
-      transport: {
-        target: 'pino-pretty',
-        options: {
-          translateTime: 'HH:MM:ss Z',
-          ignore: 'pid,hostname',
+      // pino-pretty is a dev dependency, so production logs stay as plain JSON.
+      ...(process.env.NODE_ENV !== 'production' && {
+        transport: {
+          target: 'pino-pretty',
+          options: {
+            translateTime: 'HH:MM:ss Z',
+            ignore: 'pid,hostname',
+          },
         },
-      },
+      }),
     },
   });
 
