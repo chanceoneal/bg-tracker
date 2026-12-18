@@ -1,124 +1,35 @@
-# BgTracker Server
+# BgTracker server
 
-Backend API for BgTracker — a board game tracking app. Built with Fastify, Supabase (PostgreSQL), and JWT authentication.
+One Cloudflare Worker serves the Angular build as static assets and the API under `/api/*` (Hono, D1). Why Cloudflare: `docs/adr/0001-run-everything-on-cloudflare.md`. Scripts: `package.json`. Bindings and vars: `wrangler.jsonc`.
 
-## Tech Stack
+## Request flow
 
-- **Runtime:** Node.js (ESM)
-- **Framework:** Fastify 5
-- **Database:** PostgreSQL via Supabase
-- **Auth:** Supabase Auth (admin API) + custom JWT tokens
-- **Validation:** Fastify JSON Schema
-- **Language:** TypeScript 5
+Static files are served before the Worker runs. `assets.run_worker_first: ["/api/*"]` sends API paths to Hono, and every other unknown path falls back to `index.html`. Inside Hono:
 
-## Commands
+1. `assertJwtSecret` runs on every API request. In production a missing or public `JWT_SECRET` gives 500 `Server misconfigured`, while the static app still loads.
+2. Then the route. Protected routes use the `authenticate` middleware, which puts the token payload in `c.get('user')`.
+3. Expected failures throw `ApiError(message, status)`. `onError` turns them into `{ error }`. Everything else is logged and becomes a 500.
 
-```bash
-npm run dev       # Start dev server with hot reload (tsx watch)
-npm run build     # Compile TypeScript to dist/
-npm start         # Run compiled server
-npm run typecheck # Type-check without emitting
-```
+Every error response is JSON `{ "error": string }`, including validation (400), rate limits (429) and unknown API paths (404).
 
-## Project Structure
+## Logins
 
-```
-server/
-├── src/
-│   ├── index.ts              # Entry point — builds app and starts listening
-│   ├── app.ts                # Fastify app builder — CORS, plugins, routes, error handling
-│   ├── config.ts             # Environment variable parsing (dotenv)
-│   ├── types/
-│   │   └── index.ts          # Shared types: User, RegisterInput, LoginInput, AuthError
-│   ├── plugins/
-│   │   ├── supabase.ts       # Decorates fastify.supabase (SupabaseClient)
-│   │   └── auth.ts           # Registers @fastify/jwt, decorates fastify.authenticate
-│   ├── services/
-│   │   └── auth.service.ts   # Auth business logic: register, login, getMe
-│   └── routes/
-│       ├── auth.ts           # POST /api/auth/register, POST /api/auth/login, GET /api/auth/me
-│       └── index.ts          # Route aggregator — registers all route plugins + health check
-├── package.json
-├── tsconfig.json
-├── .env                      # Local environment variables (git-ignored)
-└── .env.example              # Template for .env
+- Passwords: PBKDF2-SHA256, stored as `pbkdf2_sha256$<iterations>$<salt>$<hash>`. Workers WebCrypto caps PBKDF2 at 100,000 iterations, so that is the count. `verifyPassword` returns `false` for any malformed hash and never throws.
+- An unknown email still checks against `DUMMY_HASH`, so login timing doesn't reveal which emails exist. Keep the single error message `Invalid email or password`.
+- Tokens: HS256 JWTs via `hono/jwt`, payload `{ userId, email, username, exp }`, lifetime `JWT_EXPIRES_IN` (default `7d`). Pass `'HS256'` to every `verify` call.
+- `AUTH_LIMITER` allows 10 login or register requests per minute per `cf-connecting-ip`. It runs before validation, so malformed requests count too.
+- Emails are stored lowercased. Columns are snake_case in D1, and fields are camelCase in the API.
 
-database/
-└── migrations/
-    └── 001_create_users_table.sql   # Run in Supabase SQL editor
-```
+## Local development
 
-## Architecture
+- `server/.dev.vars` holds local secrets (copy `.dev.vars.example`). Set the production secret with `wrangler secret put JWT_SECRET`.
+- Migrations live in `migrations/`. Apply them with `npm run db:migrate:local` or `db:migrate:remote`, and add new ones as the next numbered file.
+- Run `npm run dev:api` and `npm run dev:web` from the repo root. `ng serve` proxies `/api` to the Worker on port 8787.
 
-### Request Lifecycle
+## Tests
 
-```
-Request → CORS → JWT verify (if protected) → Route handler → Service → Supabase → Response
-```
-
-### Auth Flow (Approach B — API-owned auth)
-
-1. **Register:** `POST /api/auth/register` → `AuthService.register()` → `supabase.auth.admin.createUser()` → insert into `users` table → issue JWT
-2. **Login:** `POST /api/auth/login` → `AuthService.login()` → `supabase.auth.signInWithPassword()` → fetch from `users` table → issue JWT
-3. **Authenticated requests:** Client sends `Authorization: Bearer <token>` → `fastify.authenticate` preHandler verifies JWT → `request.user` available in handler
-
-### Key Patterns
-
-- **Plugins** use `fastify-plugin` (`fp`) to share context across the app
-- **Services** are plain classes instantiated per-route with `fastify.supabase` injected
-- **Validation** uses Fastify's built-in JSON Schema — schemas defined inline in route files
-- **Errors** use `AuthError` class with `statusCode` — caught in route handlers and the global error handler
-- **Type augmentation** via `declare module 'fastify'` and `declare module '@fastify/jwt'`
-
-### Database
-
-- **Supabase** provides PostgreSQL with Row Level Security (RLS)
-- The backend uses the **service role key** which bypasses RLS — authorization is handled at the application level
-- Migrations are SQL files run manually in the Supabase SQL editor
-
-## API Endpoints
-
-| Method | Endpoint                | Auth | Description                        |
-|--------|-------------------------|------|------------------------------------|
-| POST   | `/api/auth/register`    | No   | Create account, returns JWT        |
-| POST   | `/api/auth/login`       | No   | Login, returns JWT                 |
-| GET    | `/api/auth/me`          | Yes  | Get current user profile           |
-| GET    | `/api/health`           | No   | Health check                       |
-
-### Auth Response Format
-
-```json
-{
-  "token": "<jwt>",
-  "user": {
-    "id": "uuid",
-    "supabaseAuthId": "uuid",
-    "username": "string",
-    "email": "string",
-    "avatarUrl": "string | null",
-    "createdAt": "ISO8601"
-  }
-}
-```
-
-## Environment Variables
-
-| Variable                     | Required | Description                              |
-|------------------------------|----------|------------------------------------------|
-| `PORT`                       | No       | Server port (default: 3000)              |
-| `HOST`                       | No       | Server host (default: 0.0.0.0)           |
-| `SUPABASE_URL`               | Yes      | Supabase project URL                     |
-| `SUPABASE_ANON_KEY`          | Yes      | Supabase public/anon key                 |
-| `SUPABASE_SERVICE_ROLE_KEY`  | Yes      | Supabase service role key (server-only)  |
-| `JWT_SECRET`                 | Yes      | Secret for signing JWTs. With `NODE_ENV=production` (set by `npm start`), the server won't start if it's missing or a placeholder |
-| `JWT_EXPIRES_IN`             | No       | JWT expiry (default: 7d)                 |
-| `CORS_ORIGIN`                | No       | Allowed CORS origin (default: localhost:4200) |
-
-## Conventions
-
-- **ESM modules** — all imports use `.js` extension (TypeScript ESM convention)
-- **Strict TypeScript** — `strict: true` in tsconfig
-- **No ORM** — direct Supabase client queries (SQL via Supabase's query builder)
-- **Service classes** — business logic lives in service classes, not route handlers
-- **Inline schemas** — validation schemas defined alongside routes, not in separate files
-- **Error handling** — `AuthError` for expected errors, Fastify's error handler for the rest
+- Vitest 4 with `@cloudflare/vitest-plugin`, running inside the Workers runtime with local D1. Migrations are applied in `test/apply-migrations.ts`.
+- Import `env` and `exports` from `cloudflare:workers`. `test/helpers.ts` has `api()` for calling the Worker and `registerUser()` for setting up users.
+- The rate limiter is shared across tests. Give each request its own `cf-connecting-ip`, which `jsonPost` does by default.
+- Binding types for tests come from `test/env.d.ts`, which augments `Cloudflare.Env`. `skipLibCheck` hides errors in `.d.ts` files, so after editing one, confirm `env.DB` still type-checks in a test.
+- TypeScript is pinned to 5.9 to match the frontend.

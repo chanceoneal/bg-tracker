@@ -4,13 +4,17 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 
 ## Development server
 
-To start a local development server, run:
+Run the API and the frontend in two terminals:
 
 ```bash
-ng serve
+npm run dev:api
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+```bash
+npm run dev:web
+```
+
+Then open `http://localhost:4200/`. `ng serve` reloads on changes and proxies `/api` to the Worker on port 8787. On first run, copy `server/.dev.vars.example` to `server/.dev.vars` and run `npm --prefix server run db:migrate:local`.
 
 ## Code scaffolding
 

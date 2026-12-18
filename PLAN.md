@@ -13,136 +13,93 @@ BgTracker is a full-stack web application that lets users:
 
 ## Tech Stack
 
-> **Moving to Cloudflare.** [ADR 0001](docs/adr/0001-run-everything-on-cloudflare.md) replaces Fastify, Supabase and Supabase Auth with one Cloudflare Worker (Hono, D1, R2). Piece 0 in the feature map does the move and rewrites this file. Until then, the table and sections below describe the current code.
+| Layer      | Technology                                              |
+|------------|---------------------------------------------------------|
+| Frontend   | Angular 21, Tailwind CSS 4, Signals, PWA                |
+| Hosting    | One Cloudflare Worker at https://bg.chanceoneal.dev     |
+| API        | Hono 5 on Workers, TypeScript                           |
+| Database   | Cloudflare D1 (SQLite)                                  |
+| Auth       | In the Worker: PBKDF2 password hashes + HS256 JWTs      |
+| Icons      | FontAwesome                                             |
+| Testing    | Vitest (frontend), Vitest + `@cloudflare/vitest-plugin` (API) |
 
-| Layer      | Technology                                  |
-|------------|---------------------------------------------|
-| Frontend   | Angular 21, Tailwind CSS 4, Signals, PWA    |
-| Backend    | Node.js, Fastify 5, TypeScript              |
-| Database   | PostgreSQL (via Supabase)                   |
-| Auth       | Supabase Auth (admin API) + custom JWT      |
-| Icons      | FontAwesome                                 |
-| Testing    | Vitest (frontend), Fastify inject (backend) |
+Why Cloudflare: [ADR 0001](docs/adr/0001-run-everything-on-cloudflare.md). Offline sync, from piece 1: [ADR 0002](docs/adr/0002-own-sync-layer.md).
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                  Angular 21 (Frontend)               │
-│  Tailwind CSS 4 │ FontAwesome │ Angular Signals     │
-│  Standalone components │ Router │ HttpClient         │
-└────────────────────────┬────────────────────────────┘
-                         │ HTTP (REST, JSON)
-                         │ Authorization: Bearer <JWT>
-┌────────────────────────▼────────────────────────────┐
-│              Fastify 5 (Backend API)                 │
-│  CORS │ JWT auth │ JSON Schema validation           │
-│  Plugin-based architecture (supabase, auth)          │
-│  Service layer for business logic                   │
-└────────────────────────┬────────────────────────────┘
-                         │ Supabase client (service role)
-┌────────────────────────▼────────────────────────────┐
-│              Supabase (PostgreSQL)                   │
-│  users │ games │ collections │ plays │ friendships   │
-│  Row Level Security │ Realtime subscriptions         │
-└─────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────┐
+│          Angular 21 PWA (installable, offline shell)  │
+│   Tailwind CSS 4 │ Signals │ Router │ HttpClient      │
+└─────────────────────────┬────────────────────────────┘
+                          │ same origin, /api/* (JSON)
+                          │ Authorization: Bearer <JWT>
+┌─────────────────────────▼────────────────────────────┐
+│        Cloudflare Worker (bg.chanceoneal.dev)         │
+│  Static assets (SPA fallback)  │  /api/* → Hono       │
+│  Secret check │ JWT auth │ Valibot validation │ rate limit │
+└─────────────────────────┬────────────────────────────┘
+                          │ D1 binding
+┌─────────────────────────▼────────────────────────────┐
+│                 Cloudflare D1 (SQLite)                │
+│                        users                          │
+└──────────────────────────────────────────────────────┘
 ```
 
 ### Key Decisions
 
-- **Monorepo** — frontend (`src/`) and backend (`server/`) in one repo
-- **API-owned auth** — frontend only talks to our backend; backend manages Supabase Auth and issues custom JWTs
-- **Service role key** — backend uses Supabase service role key (bypasses RLS); authorization handled at the application level
-- **No ORM** — direct Supabase client queries with TypeScript types
-- **Plugin architecture** — Fastify plugins for cross-cutting concerns (supabase client, JWT auth)
+- **Monorepo:** frontend in `src/`, Worker in `server/`.
+- **One origin:** the Worker serves the app and the API, so there is no CORS and no hard-coded API address.
+- **API-owned auth:** the Worker hashes passwords and issues JWTs. No third-party auth service.
+- **No ORM:** direct D1 queries with TypeScript row types.
 
 ## Project Structure
 
 ```
 bg-tracker/
-├── src/                          # Angular frontend
-│   ├── app/
-│   │   ├── auth/                 # Login, register components
-│   │   ├── collection/           # Game collection views
-│   │   ├── plays/                # Play logging & history
-│   │   ├── search/               # BoardGameGeek search
-│   │   ├── friends/              # Social features
-│   │   ├── dashboard/            # Stats overview
-│   │   ├── services/             # API client services
-│   │   ├── home/                 # Landing page
-│   │   ├── theme-toggle/         # Dark/light mode toggle
-│   │   ├── app.ts                # Root component
-│   │   ├── app.routes.ts         # Route definitions
-│   │   └── app.config.ts         # App configuration
-│   ├── styles.css                # Global styles
-│   ├── index.html
-│   └── main.ts
-│
-├── server/                       # Fastify backend
+├── src/                     # Angular frontend (see src/CLAUDE.md)
+├── server/                  # Cloudflare Worker (see server/CLAUDE.md)
+│   ├── wrangler.jsonc       # Worker config: assets, D1, rate limiter, domain
+│   ├── migrations/          # D1 migrations
 │   ├── src/
-│   │   ├── index.ts              # Entry point
-│   │   ├── app.ts                # App builder
-│   │   ├── config.ts             # Env config
-│   │   ├── types/                # Shared types
-│   │   ├── plugins/              # Supabase, JWT auth
-│   │   ├── services/             # Business logic
-│   │   └── routes/               # API endpoints
-│   ├── CLAUDE.md                 # Detailed backend docs
-│   ├── package.json
-│   └── tsconfig.json
-│
-├── database/
-│   └── migrations/               # SQL migrations (run in Supabase)
-│
-├── PLAN.md                       # This file
-├── angular.json
-├── package.json
-└── tailwind.config.js
+│   │   ├── index.ts         # Hono app, Worker entry
+│   │   ├── env.ts           # Bindings type, JWT secret check
+│   │   ├── errors.ts        # ApiError and error handler
+│   │   ├── auth/            # Passwords, tokens, service, routes, schemas
+│   │   └── middleware/      # authenticate
+│   └── test/                # Workers-runtime tests
+├── docs/
+│   ├── adr/                 # Architecture decisions
+│   └── superpowers/         # Feature map, designs, plans
+├── proxy.conf.json          # ng serve → local Worker
+├── PLAN.md                  # This file
+└── angular.json
 ```
 
 ## Database Schema
 
 ### Current Tables
 
-| Table        | Purpose                                    |
-|---------------|--------------------------------------------|
-| `users`       | User profiles (linked to Supabase Auth)    |
+| Table   | Purpose                                     |
+|---------|---------------------------------------------|
+| `users` | Accounts: username, email, password hash    |
 
 ### Planned Tables
 
-| Table          | Purpose                                       |
-|----------------|-----------------------------------------------|
-| `games`        | Cached BoardGameGeek game metadata            |
-| `collections`  | User's game collection (owned/wishlist)       |
-| `plays`        | Logged plays with date, duration, notes       |
-| `play_players` | Players in each play (linked or guest)        |
-| `friendships`  | Friend connections (pending/accepted)         |
-
-See `database/migrations/` for SQL migrations.
+Each piece of the feature map designs its own tables. Piece 1 adds `games`, `game_links`, `placeholder_games` and the sync tables.
 
 ## API Design
 
 ### Auth Endpoints
 
-| Method | Endpoint             | Description              |
-|--------|----------------------|--------------------------|
-| POST   | `/api/auth/register` | Create account           |
-| POST   | `/api/auth/login`    | Login                    |
-| GET    | `/api/auth/me`       | Get current user         |
+| Method | Endpoint             | Description                    |
+|--------|----------------------|--------------------------------|
+| POST   | `/api/auth/register` | Create account, returns JWT    |
+| POST   | `/api/auth/login`    | Log in, returns JWT            |
+| GET    | `/api/auth/me`       | Current user                   |
+| GET    | `/api/health`        | Health check                   |
 
-### Planned Endpoints
-
-| Method | Endpoint              | Description                    |
-|--------|-----------------------|--------------------------------|
-| GET    | `/api/games/search`   | Search BoardGameGeek           |
-| GET    | `/api/games/:bggId`   | Get game details               |
-| GET    | `/api/collection`     | List user's collection         |
-| POST   | `/api/collection`     | Add game to collection         |
-| GET    | `/api/plays`          | List plays                    |
-| POST   | `/api/plays`          | Log a play                    |
-| GET    | `/api/friends`        | List friends                  |
-| POST   | `/api/friends/request`| Send friend request           |
-| GET    | `/api/stats/summary`  | Dashboard stats               |
+Endpoints for later features are defined in each piece's design.
 
 ## Implementation Phases
 
@@ -160,32 +117,28 @@ It replaces the phase list that used to be here. Each numbered piece gets its ow
 7. Stats and history
 8. Reading scores from a photo
 
-Already in place: backend scaffolding, Supabase integration, auth (register, login, JWT), the `users` table, the Angular login page and route guard, and PWA install support.
+Already in place: the Cloudflare Worker with D1, auth (register, login, JWT), the `users` table, the Angular login page and route guard, and PWA install support.
 
 ## Development Workflow
 
-### Frontend
 ```bash
-ng serve          # Dev server on :4200
-ng test           # Run unit tests (Vitest)
-ng build          # Production build
+npm run dev:api            # Worker + local D1 on :8787
+npm run dev:web            # ng serve on :4200, proxies /api to :8787
+npx ng test                # Frontend tests
+npm --prefix server test   # API tests
+npm run deploy             # Build the app and deploy the Worker
 ```
 
-### Backend
-```bash
-cd server
-npm run dev       # Dev server on :3000 (hot reload)
-npm run typecheck # Type-check
-```
+First run: copy `server/.dev.vars.example` to `server/.dev.vars`, then run `npm --prefix server run db:migrate:local`.
 
 ### Database
-1. Write migration in `database/migrations/`
-2. Run in Supabase SQL editor
-3. Update types in `server/src/types/`
+
+1. Add the next numbered SQL file in `server/migrations/`.
+2. Apply it with `npm --prefix server run db:migrate:local`, and with `db:migrate:remote` when deploying.
 
 ## Documentation
 
-- **Frontend details:** See [`src/CLAUDE.md`](src/CLAUDE.md) for Angular UI architecture, component patterns, and styling conventions
-- **Backend details:** See [`server/CLAUDE.md`](server/CLAUDE.md) for backend architecture, conventions, and patterns
-- **Database migrations:** See `database/migrations/`
-- **API docs:** This file (endpoints table above)
+- **Frontend:** [`src/CLAUDE.md`](src/CLAUDE.md)
+- **Worker and API:** [`server/CLAUDE.md`](server/CLAUDE.md)
+- **Decisions:** [`docs/adr/`](docs/adr/)
+- **Feature map and designs:** [`docs/superpowers/specs/`](docs/superpowers/specs/)
