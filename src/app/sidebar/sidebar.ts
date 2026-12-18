@@ -20,7 +20,7 @@ import { AuthService } from '../services/auth.service';
       </button>
 
       <nav class="flex flex-col gap-1 px-2 flex-1">
-        <a routerLink="/home"
+        <a routerLink="/games"
            class="flex items-center gap-3 p-2 rounded-md text-gray-700 dark:text-gray-200
                   hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
           <i class="fa-solid fa-house w-5 text-center"></i>

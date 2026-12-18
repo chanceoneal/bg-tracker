@@ -1,0 +1,66 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+
+import { fakeToken } from '../../testing/tokens';
+import { AuthService } from './auth.service';
+import { authInterceptor } from './auth.interceptor';
+
+describe('authInterceptor', () => {
+  let http: HttpClient;
+  let httpTesting: HttpTestingController;
+
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 3600));
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpClient);
+    httpTesting = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpTesting.verify());
+
+  it('adds the bearer token to API calls', () => {
+    http.get('/api/games').subscribe();
+    const req = httpTesting.expectOne('/api/games');
+    expect(req.request.headers.get('Authorization')).toBe(`Bearer ${localStorage.getItem('token')}`);
+    req.flush([]);
+  });
+
+  it('does not add it to login or register', () => {
+    http.post('/api/auth/login', {}).subscribe();
+    http.post('/api/auth/register', {}).subscribe();
+    const login = httpTesting.expectOne('/api/auth/login');
+    const register = httpTesting.expectOne('/api/auth/register');
+    expect(login.request.headers.has('Authorization')).toBe(false);
+    expect(register.request.headers.has('Authorization')).toBe(false);
+    login.flush({});
+    register.flush({});
+  });
+
+  it('does not add it to non-API calls', () => {
+    http.get('/img/bgg/x.jpg').subscribe();
+    const req = httpTesting.expectOne('/img/bgg/x.jpg');
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    req.flush('');
+  });
+
+  it('marks the session expired on a 401 and rethrows', () => {
+    const auth = TestBed.inject(AuthService);
+    let status = 0;
+    http.get('/api/games').subscribe({ error: e => (status = e.status) });
+    httpTesting.expectOne('/api/games').flush({ error: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    expect(status).toBe(401);
+    expect(auth.sessionExpired()).toBe(true);
+  });
+
+  it('ignores a 401 from login (wrong password)', () => {
+    const auth = TestBed.inject(AuthService);
+    http.post('/api/auth/login', {}).subscribe({ error: () => {} });
+    httpTesting.expectOne('/api/auth/login').flush({ error: 'bad' }, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.sessionExpired()).toBe(false);
+  });
+});

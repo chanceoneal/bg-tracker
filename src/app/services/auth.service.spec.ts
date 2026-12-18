@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 
+import { fakeToken } from '../../testing/tokens';
 import { AuthService } from './auth.service';
 
 @Component({ template: '' })
@@ -16,7 +17,7 @@ describe('AuthService', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'home', component: Blank }])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }])],
     });
     service = TestBed.inject(AuthService);
     httpTesting = TestBed.inject(HttpTestingController);
@@ -28,7 +29,7 @@ describe('AuthService', () => {
     service.login({ email: 'a@b.co', password: 'hunter22' });
     const req = httpTesting.expectOne('/api/auth/login');
     expect(req.request.method).toBe('POST');
-    req.flush({ token: 't', user: { id: 'u1', email: 'a@b.co' } });
+    req.flush({ token: 't', user: { id: 'u1', email: 'a@b.co', username: 'ann' } });
     expect(localStorage.getItem('token')).toBe('t');
   });
 
@@ -42,7 +43,7 @@ describe('AuthService', () => {
     await TestBed.inject(ApplicationRef).whenStable();
     expect(localStorage.getItem('token')).toBe('t2');
     expect(service.authenticated()).toBe(true);
-    expect(router.url).toBe('/home');
+    expect(router.url).toBe('/games');
   });
 
   it('shows the server error when registering fails', () => {
@@ -53,5 +54,79 @@ describe('AuthService', () => {
     expect(service.authError()).toBe('Email already registered');
     expect(service.submitting()).toBe(false);
     expect(localStorage.getItem('token')).toBeNull();
+  });
+
+  it('treats an expired stored token as authenticated but expired', () => {
+    TestBed.resetTestingModule();
+    localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) - 60));
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    const fresh = TestBed.inject(AuthService);
+    expect(fresh.authenticated()).toBe(true);
+    expect(fresh.sessionExpired()).toBe(true);
+  });
+
+  it('treats an unreadable token as expired', () => {
+    TestBed.resetTestingModule();
+    localStorage.setItem('token', 'garbage');
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    const fresh = TestBed.inject(AuthService);
+    expect(fresh.authenticated()).toBe(true);
+    expect(fresh.sessionExpired()).toBe(true);
+  });
+
+  it('is not expired with a future exp, until refreshExpiry sees it pass', () => {
+    vi.useFakeTimers();
+    try {
+      TestBed.resetTestingModule();
+      vi.setSystemTime(new Date('2026-12-18T10:00:00Z'));
+      localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 60));
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+      const fresh = TestBed.inject(AuthService);
+      expect(fresh.sessionExpired()).toBe(false);
+      vi.setSystemTime(new Date('2026-12-18T10:05:00Z'));
+      fresh.refreshExpiry();
+      expect(fresh.sessionExpired()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('exposes the stored user', () => {
+    TestBed.resetTestingModule();
+    localStorage.setItem('user', JSON.stringify({ id: 'u1', email: 'a@b.co', username: 'ann' }));
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    expect(TestBed.inject(AuthService).user()).toEqual({ id: 'u1', email: 'a@b.co', username: 'ann' });
+  });
+
+  it('markSessionExpired flags the session', () => {
+    expect(service.sessionExpired()).toBe(false);
+    service.markSessionExpired();
+    expect(service.sessionExpired()).toBe(true);
+  });
+
+  it('logging in clears sessionExpired, stores username and goes to /games', async () => {
+    const router = TestBed.inject(Router);
+    service.markSessionExpired();
+    service.login({ email: 'a@b.co', password: 'hunter22' });
+    httpTesting
+      .expectOne('/api/auth/login')
+      .flush({ token: fakeToken(Math.floor(Date.now() / 1000) + 3600), user: { id: 'u1', email: 'a@b.co', username: 'ann' } });
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(service.sessionExpired()).toBe(false);
+    expect(service.user()?.username).toBe('ann');
+    expect(JSON.parse(localStorage.getItem('user')!).username).toBe('ann');
+    expect(router.url).toBe('/games');
+  });
+
+  it('logout clears token, user and session state and goes to /login', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'login', component: Blank }]);
+    localStorage.setItem('token', 't');
+    service.logout();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(service.authenticated()).toBe(false);
+    expect(service.user()).toBeNull();
+    expect(router.url).toBe('/login');
   });
 });

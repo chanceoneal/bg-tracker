@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 export interface User {
   id: string;
   email: string;
+  username: string;
 }
 
 export interface AuthResponse {
@@ -19,7 +20,11 @@ export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
   private readonly apiUrl = '/api/auth';
-  readonly authenticated = signal(this.isAuthenticated());
+  /** A token is stored, even an expired one, so the app stays usable offline. */
+  readonly authenticated = signal(this.getToken() !== null);
+  /** The token's `exp` has passed, or the API answered 401. */
+  readonly sessionExpired = signal(this.tokenExpired());
+  readonly user = signal<User | null>(this.readUser());
   readonly submitting = signal(false);
   readonly authError = signal<string | null>(null);
 
@@ -29,6 +34,14 @@ export class AuthService {
 
   register(details: { email: string; username: string; password: string }): void {
     this.authenticate('register', details);
+  }
+
+  refreshExpiry(): void {
+    this.sessionExpired.set(this.tokenExpired());
+  }
+
+  markSessionExpired(): void {
+    this.sessionExpired.set(true);
   }
 
   clearError(): void {
@@ -42,9 +55,11 @@ export class AuthService {
       next: res => {
         localStorage.setItem('token', res.token);
         localStorage.setItem('user', JSON.stringify(res.user));
+        this.user.set(res.user);
         this.authenticated.set(true);
+        this.sessionExpired.set(false);
         this.submitting.set(false);
-        this.router.navigate(['/home']);
+        this.router.navigate(['/games']);
       },
       error: err => {
         this.authError.set(err.error?.error || err.error?.message || 'Something went wrong, try again');
@@ -57,6 +72,8 @@ export class AuthService {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     this.authenticated.set(false);
+    this.sessionExpired.set(false);
+    this.user.set(null);
     this.router.navigate(['/login']);
   }
 
@@ -64,12 +81,25 @@ export class AuthService {
     return localStorage.getItem('token');
   }
 
-  getUser(): User | null {
-    const user = localStorage.getItem('user');
-    return user ? JSON.parse(user) : null;
+  private readUser(): User | null {
+    try {
+      const user = localStorage.getItem('user');
+      return user ? JSON.parse(user) : null;
+    } catch {
+      return null;
+    }
   }
 
-  isAuthenticated(): boolean {
-    return !!this.getToken();
+  /** No token means nothing to expire; an unreadable token counts as expired. */
+  private tokenExpired(): boolean {
+    const token = this.getToken();
+    if (token === null) return false;
+    try {
+      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const { exp } = JSON.parse(atob(payload));
+      return typeof exp !== 'number' || exp * 1000 <= Date.now();
+    } catch {
+      return true;
+    }
   }
 }
