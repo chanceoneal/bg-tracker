@@ -44,10 +44,10 @@ These would make it a failure even if every feature technically worked:
 
 ## Constraints
 
-- **Stack (already in place):** Angular 21 with signals, standalone components and Tailwind 4; Fastify 5 API; PostgreSQL on Supabase; the API owns auth and issues its own JWTs. See `PLAN.md` and `server/CLAUDE.md`.
+- **Stack:** Angular 21 with signals, standalone components and Tailwind 4, served with the API from one Cloudflare Worker: a Hono API, D1, R2 for photos, and logins the Worker handles itself. See [ADR 0001](../../adr/0001-run-everything-on-cloudflare.md). Piece 0 moves the existing Fastify and Supabase code there.
 - **PWA:** the Angular service worker and manifest are in place. Today they only cache the app shell, not data.
 - **BoardGameGeek API:** BGG now requires apps to register for an API token. Confirm the current terms and get a token before piece 1 depends on it.
-- **Offline:** every piece below must work offline where this document says so. That means a database on the device plus a sync layer, designed in piece 1.
+- **Offline:** every piece below must work offline where this document says so. That means a database on the device plus a sync layer, designed in piece 1 ([ADR 0002](../../adr/0002-own-sync-layer.md)).
 
 ## Approaches
 
@@ -76,6 +76,12 @@ These affect several pieces, so every piece's design must respect them.
 
 The pieces are listed in build order. Each depends only on the ones before it.
 
+### 0. Move to Cloudflare
+
+**What it gives the user:** the app as it is today, but live on Cloudflare and reachable from a phone.
+
+Added after the map was first agreed, when the owner chose to run everything on Cloudflare. Design: [2026-12-17-piece-0-move-to-cloudflare-design.md](2026-12-17-piece-0-move-to-cloudflare-design.md).
+
 ### 1. Games and offline foundation
 
 **What it gives the user:** search BoardGameGeek and see a game's details (player count, play time, weight, image).
@@ -86,7 +92,7 @@ The pieces are listed in build order. Each depends only on the ones before it.
 
 **Offline:** game details already stored on the device can be viewed. New searches need a connection.
 
-**Left to its design:** the on-device storage technology; how sync works (queue, conflict rule, retries); how stored game data is refreshed from BGG; the BGG token and rate limits.
+**Design:** [2026-12-17-piece-1-games-and-offline-design.md](2026-12-17-piece-1-games-and-offline-design.md). It also decides that expansions belong to their base game, so the player counts and play times used later combine a base game with the expansions a person owns.
 
 ### 2. Collection
 

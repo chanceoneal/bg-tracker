@@ -13,6 +13,8 @@ BgTracker is a full-stack web application that lets users:
 
 ## Tech Stack
 
+> **Moving to Cloudflare.** [ADR 0001](docs/adr/0001-run-everything-on-cloudflare.md) replaces Fastify, Supabase and Supabase Auth with one Cloudflare Worker (Hono, D1, R2). Piece 0 in the feature map does the move and rewrites this file. Until then, the table and sections below describe the current code.
+
 | Layer      | Technology                                  |
 |------------|---------------------------------------------|
 | Frontend   | Angular 21, Tailwind CSS 4, Signals, PWA    |
@@ -148,6 +150,7 @@ The features and their build order now live in the feature map:
 [`docs/superpowers/specs/2026-12-17-feature-map-design.md`](docs/superpowers/specs/2026-12-17-feature-map-design.md).
 It replaces the phase list that used to be here. Each numbered piece gets its own design before it is built.
 
+0. Move to Cloudflare
 1. Games and offline foundation
 2. Collection
 3. Logging plays
