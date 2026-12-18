@@ -15,7 +15,7 @@ BgTracker is a full-stack web application that lets users:
 
 | Layer      | Technology                                  |
 |------------|---------------------------------------------|
-| Frontend   | Angular 21, Tailwind CSS 4, Signals         |
+| Frontend   | Angular 21, Tailwind CSS 4, Signals, PWA    |
 | Backend    | Node.js, Fastify 5, TypeScript              |
 | Database   | PostgreSQL (via Supabase)                   |
 | Auth       | Supabase Auth (admin API) + custom JWT      |
@@ -144,42 +144,20 @@ See `database/migrations/` for SQL migrations.
 
 ## Implementation Phases
 
-### Phase 1: Foundation (Current)
-- [x] Backend scaffolding (Fastify + TypeScript)
-- [x] Supabase integration
-- [x] Auth system (register, login, JWT)
-- [x] Database migration for `users` table
-- [ ] Angular auth components (login/register forms)
-- [ ] Angular auth service (API client, token storage)
-- [ ] Angular route guards
+The features and their build order now live in the feature map:
+[`docs/superpowers/specs/2026-12-17-feature-map-design.md`](docs/superpowers/specs/2026-12-17-feature-map-design.md).
+It replaces the phase list that used to be here. Each numbered piece gets its own design before it is built.
 
-### Phase 2: BoardGameGeek Integration
-- [ ] BGG API service (search + game details)
-- [ ] Game caching layer (store BGG data in `games` table)
-- [ ] Search UI component
-- [ ] Game detail page
+1. Games and offline foundation
+2. Collection
+3. Logging plays
+4. Friends and sharing
+5. Game night and picker
+6. Custom scoresheets
+7. Stats and history
+8. Reading scores from a photo
 
-### Phase 3: Collection
-- [ ] Collection CRUD endpoints
-- [ ] Collection views (grid/list)
-- [ ] Add/remove games from collection
-
-### Phase 4: Play Logging
-- [ ] Play CRUD endpoints
-- [ ] Play form (date, players, scores, duration)
-- [ ] Play history view
-
-### Phase 5: Social
-- [ ] Friendship endpoints
-- [ ] Friend request flow
-- [ ] Tag friends in plays
-- [ ] Activity feed
-
-### Phase 6: Polish
-- [ ] Dashboard with stats
-- [ ] Charts and visualizations
-- [ ] UI/UX refinements
-- [ ] E2E tests
+Already in place: backend scaffolding, Supabase integration, auth (register, login, JWT), the `users` table, the Angular login page and route guard, and PWA install support.
 
 ## Development Workflow
 
