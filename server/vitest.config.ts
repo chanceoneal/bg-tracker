@@ -12,6 +12,8 @@ export default defineConfig(async () => {
           bindings: {
             ENVIRONMENT: 'test',
             JWT_SECRET: 'test-secret-0123456789abcdef',
+            BGG_TOKEN: 'test-bgg-token',
+            BGG_RETRY_DELAY_MS: '0',
             TEST_MIGRATIONS: migrations,
           },
         },

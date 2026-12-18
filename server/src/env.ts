@@ -6,6 +6,8 @@ export type Env = {
   AUTH_LIMITER: RateLimit;
   JWT_SECRET?: string;
   JWT_EXPIRES_IN?: string;
+  BGG_TOKEN?: string;
+  BGG_RETRY_DELAY_MS?: string;
   ENVIRONMENT: 'development' | 'test' | 'production';
 };
 
