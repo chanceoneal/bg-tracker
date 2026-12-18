@@ -20,23 +20,35 @@ export class AuthService {
   private router = inject(Router);
   private readonly apiUrl = '/api/auth';
   readonly authenticated = signal(this.isAuthenticated());
-  readonly loggingIn = signal(false);
-  readonly loginError = signal<string | null>(null);
+  readonly submitting = signal(false);
+  readonly authError = signal<string | null>(null);
 
-  login(credentials: any): void {
-    this.loggingIn.set(true);
-    this.loginError.set(null);
-    this.http.post<AuthResponse>(`${this.apiUrl}/login`, credentials).subscribe({
+  login(credentials: { email: string; password: string }): void {
+    this.authenticate('login', credentials);
+  }
+
+  register(details: { email: string; username: string; password: string }): void {
+    this.authenticate('register', details);
+  }
+
+  clearError(): void {
+    this.authError.set(null);
+  }
+
+  private authenticate(path: 'login' | 'register', body: object): void {
+    this.submitting.set(true);
+    this.authError.set(null);
+    this.http.post<AuthResponse>(`${this.apiUrl}/${path}`, body).subscribe({
       next: res => {
         localStorage.setItem('token', res.token);
         localStorage.setItem('user', JSON.stringify(res.user));
         this.authenticated.set(true);
-        this.loggingIn.set(false);
+        this.submitting.set(false);
         this.router.navigate(['/home']);
       },
       error: err => {
-        this.loginError.set(err.error?.message || err.error?.error || 'Unknown error');
-        this.loggingIn.set(false);
+        this.authError.set(err.error?.error || err.error?.message || 'Something went wrong, try again');
+        this.submitting.set(false);
       }
     });
   }
