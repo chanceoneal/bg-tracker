@@ -20,6 +20,23 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 - `AUTH_LIMITER` allows 10 login or register requests per minute per `cf-connecting-ip`. It runs before validation, so malformed requests count too.
 - Emails are stored lowercased. Columns are snake_case in D1, and fields are camelCase in the API.
 
+## Games and BoardGameGeek
+
+- `BggClient` (`src/bgg/client.ts`) calls the BGG XML API with `BGG_TOKEN` (a Worker secret, `wrangler secret put BGG_TOKEN`; local: `.dev.vars`) as a Bearer token. It retries once on 429/5xx after `BGG_RETRY_DELAY_MS` (default 2000), then 503. `things(ids)` fetches in sequential batches of 20. Build it with `bggClient(env)`.
+- Games are cached in D1 (`games`, `game_links`). `GamesService` serves from D1 and refetches after 30 days. Search results are cached 24 h.
+- `/img/bgg/*` proxies BGG images same-origin so the service worker can cache them. It is listed in `run_worker_first`, and API image URLs are rewritten to it.
+
+## Sync
+
+- `/api/sync/push` and `/pull` work on tables registered in `src/sync/tables.ts`. To sync a new table, add its migration (with `user_id`, `updated_seq`, `deleted`) and append a `SyncedTable` (name, writable fields, schema, `canWrite`, `visibility`) to `SYNCED_TABLES`. No route changes.
+- Push accepts at most 100 mutations, pull returns at most 500 records. `sync_mutations` makes pushes exactly-once.
+
+## Cron
+
+`src/cron.ts` runs daily (`triggers.crons` in `wrangler.jsonc`). It refreshes up to 100 games last fetched over 30 days ago (oldest first), then deletes `sync_mutations` older than 30 days. A BGG failure is logged and the cleanup still runs.
+
+Free-plan limits per invocation: 50 outbound requests and 50 D1 queries (a `db.batch` counts as one). Keep new queries and fetches well inside both. The cron uses 5 BGG calls and a handful of D1 calls.
+
 ## Local development
 
 - `server/.dev.vars` holds local secrets (copy `.dev.vars.example`). Set the production secret with `wrangler secret put JWT_SECRET`.
@@ -29,7 +46,7 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 ## Tests
 
 - Vitest 4 with `@cloudflare/vitest-plugin`, running inside the Workers runtime with local D1. Migrations are applied in `test/apply-migrations.ts`.
-- Import `env` and `exports` from `cloudflare:workers`. `test/helpers.ts` has `api()` for calling the Worker and `registerUser()` for setting up users.
+- Import `env` and `exports` from `cloudflare:workers`. `test/bgg-mock.ts` has `mockBgg()` to fake BGG responses (it returns the fetch spy). Cron tests call `worker.scheduled` with `createScheduledController`. `test/helpers.ts` has `api()` for calling the Worker and `registerUser()` for setting up users.
 - The rate limiter is shared across tests. Give each request its own `cf-connecting-ip`, which `jsonPost` does by default.
 - Binding types for tests come from `test/env.d.ts`, which augments `Cloudflare.Env`. `skipLibCheck` hides errors in `.d.ts` files, so after editing one, confirm `env.DB` still type-checks in a test.
 - TypeScript is pinned to 5.9 to match the frontend.

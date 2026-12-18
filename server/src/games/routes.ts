@@ -1,16 +1,12 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import { BggClient } from '../bgg/client.js';
-import type { AppEnv, Env } from '../env.js';
+import { bggClient } from '../bgg/client.js';
+import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { GamesService } from './service.js';
 import { getGames } from './store.js';
 
 const MAX_IDS = 50;
-
-function bggClient(env: Env): BggClient {
-  return new BggClient(env.BGG_TOKEN, Number(env.BGG_RETRY_DELAY_MS ?? 2000));
-}
 
 const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   const { success } = await c.env.GAMES_LIMITER.limit({ key: c.get('user').userId });

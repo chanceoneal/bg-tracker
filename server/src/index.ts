@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { scheduled } from './cron.js';
 import { assertJwtSecret, type AppEnv } from './env.js';
 import { onError } from './errors.js';
 import { authRoutes } from './auth/routes.js';
@@ -25,4 +26,4 @@ app.route('/api', api);
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
 app.onError(onError);
 
-export default app;
+export default { fetch: app.fetch, scheduled };

@@ -116,7 +116,7 @@ export const SEARCH = `<?xml version="1.0" encoding="utf-8"?>
 export const EMPTY_ITEMS = `<?xml version="1.0" encoding="utf-8"?>
 <items total="0" termsofuse="https://boardgamegeek.com/xmlapi/termsofuse"></items>`;
 
-const thingItem = (id: number, type: string, name: string, usersRated: number) => `  <item type="${type}" id="${id}">
+export const thingItem = (id: number, type: string, name: string, usersRated: number) => `  <item type="${type}" id="${id}">
     <name type="primary" sortindex="1" value="${name}" />
     <description>${name}</description>
     <minplayers value="2" />

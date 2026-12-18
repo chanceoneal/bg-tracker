@@ -25,5 +25,6 @@
     { "name": "GAMES_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }
   ],
   "vars": { "ENVIRONMENT": "production", "JWT_EXPIRES_IN": "7d" },
+  "triggers": { "crons": ["17 4 * * *"] },
   "observability": { "enabled": true }
 }

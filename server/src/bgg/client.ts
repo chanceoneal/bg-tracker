@@ -1,3 +1,4 @@
+import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
 import { parseSearch, parseThings, type ParsedGame, type ParsedSearchItem } from './parse.js';
 
@@ -52,4 +53,9 @@ export class BggClient {
 
 function retryable(status: number): boolean {
   return status === 429 || status >= 500;
+}
+
+/** Builds the client from Worker bindings. */
+export function bggClient(env: Env): BggClient {
+  return new BggClient(env.BGG_TOKEN, Number(env.BGG_RETRY_DELAY_MS ?? 2000));
 }
