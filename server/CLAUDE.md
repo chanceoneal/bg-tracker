@@ -4,7 +4,7 @@ One Cloudflare Worker serves the Angular build as static assets and the API unde
 
 ## Request flow
 
-Static files are served before the Worker runs. `assets.run_worker_first: ["/api/*"]` sends API paths to Hono, and every other unknown path falls back to `index.html`. Inside Hono:
+Static files are served before the Worker runs. `assets.run_worker_first: ["/api/*", "/img/*"]` sends API and image paths to Hono, and every other unknown path falls back to `index.html`. Inside Hono:
 
 1. `assertJwtSecret` runs on every API request. In production a missing or public `JWT_SECRET` gives 500 `Server misconfigured`, while the static app still loads.
 2. Then the route. Protected routes use the `authenticate` middleware, which puts the token payload in `c.get('user')`.

@@ -3,19 +3,23 @@ import { assertJwtSecret, type AppEnv } from './env.js';
 import { onError } from './errors.js';
 import { authRoutes } from './auth/routes.js';
 import { gamesRoutes } from './games/routes.js';
+import { imageRoutes } from './images/routes.js';
 
-const app = new Hono<AppEnv>().basePath('/api');
-
-app.use('*', async (c, next) => {
+const api = new Hono<AppEnv>();
+api.use('*', async (c, next) => {
   assertJwtSecret(c.env);
   await next();
 });
+api.get('/health', (c) => c.json({ status: 'ok' }));
+api.route('/auth', authRoutes);
+api.route('/games', gamesRoutes);
+api.notFound((c) => c.json({ error: 'Not found' }, 404));
+api.onError(onError);
 
-app.get('/health', (c) => c.json({ status: 'ok' }));
-
-app.route('/auth', authRoutes);
-app.route('/games', gamesRoutes);
-
+const app = new Hono<AppEnv>();
+// Images are public and don't need the JWT secret, so they load even when it is missing.
+app.route('/img', imageRoutes);
+app.route('/api', api);
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
 app.onError(onError);
 
