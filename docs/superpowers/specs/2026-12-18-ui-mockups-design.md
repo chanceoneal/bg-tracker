@@ -33,7 +33,7 @@ See the screens before they are built, so layout problems are fixed in a picture
 
 ## What the mockups show
 
-1. **Frame.** Phone: bottom tabs **Games, Collection, Play, Friends, Stats**, with Play in the middle as the main action. Computer: a side menu with the same items. A sync status (Synced, Syncing…, 3 waiting, Offline, Log in to sync) and the "Log in to sync · N changes waiting" banner. Theme toggle and logout move into an account menu. *(Claude's proposal: replaces the current slide-out sidebar, and piece 1's design, which puts the Games link and sync indicator in the sidebar, follows whatever frame is chosen.)*
+1. **Frame.** Phone: bottom tabs **Games, Collection, Play, Friends, Stats**, with Play in the middle as the main action. Computer: a side menu with the same items. A sync status (Synced, Syncing…, 3 waiting, Offline, Log in to sync) and the "Log in to sync · N changes waiting" banner. Theme toggle and logout move into an account menu. *(Proposed by Claude, approved by the user on 2026-12-18. Replaces the current slide-out sidebar; piece 1's design is updated to match.)*
 2. **Piece 1.** Search with Seen before, BoardGameGeek and Expansions sections; the offline search state with the placeholder button; the game page; the placeholder page.
 3. **Game-night path (pieces 5 and 3).** Start a game night (host, who's there) → picker with filters, "Wanted by the group" and "Pick for us" → start a play → setup timer → game timer → simple scores → result and rating → done.
 4. **Outlines.** Collection lists, friends and requests, history and stats, a scoresheet, each marked as an outline.

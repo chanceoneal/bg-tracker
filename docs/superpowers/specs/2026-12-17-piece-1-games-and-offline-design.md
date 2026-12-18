@@ -190,7 +190,12 @@ Later pieces widen the visibility filter, for example to friends' collections or
 
 ### 6. Screens
 
-- **Sidebar:** a "Games" link, and a sync status indicator. The indicator is a small icon with a label: "Synced", "Syncing…", "3 waiting", "Offline", "Log in to sync" or "Sync problem". Tapping it shows the time of the last sync and any rejected change.
+- **Frame:** piece 1 builds the app's frame as shown in the approved mockups (`docs/mockups/index.html`, screen `frame-play`; see `2026-12-18-ui-mockups-design.md`). It replaces the slide-out sidebar:
+  - Phone: bottom tabs. Computer (760px and wider): a side menu with the same items.
+  - Piece 1 adds the **Games** tab. Each later tab (Collection, Play, Friends, Stats) arrives with its piece, and Play becomes the home screen once piece 3 exists. *(Claude's call: no tabs that lead nowhere.)*
+  - Theme toggle and logout move into an account menu.
+  - The "Log in to sync · N changes waiting" banner.
+- **Sync status:** a small icon with a label in the header (side menu on a computer): "Synced", "Syncing…", "3 waiting", "Offline", "Log in to sync" or "Sync problem". Tapping it shows the time of the last sync and any rejected change.
 - **Search (`/games`):**
   - A search box that searches 300 ms after typing stops, from 2 characters.
   - Sections in order: **Seen before** (games on the device whose names contain the query, most recently viewed first), **BoardGameGeek** (base games) and **Expansions**.
