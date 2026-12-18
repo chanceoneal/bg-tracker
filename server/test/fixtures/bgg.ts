@@ -115,3 +115,40 @@ export const SEARCH = `<?xml version="1.0" encoding="utf-8"?>
 
 export const EMPTY_ITEMS = `<?xml version="1.0" encoding="utf-8"?>
 <items total="0" termsofuse="https://boardgamegeek.com/xmlapi/termsofuse"></items>`;
+
+const thingItem = (id: number, type: string, name: string, usersRated: number) => `  <item type="${type}" id="${id}">
+    <name type="primary" sortindex="1" value="${name}" />
+    <description>${name}</description>
+    <minplayers value="2" />
+    <maxplayers value="4" />
+    <statistics page="1"><ratings><usersrated value="${usersRated}" /><average value="7" /><averageweight value="2" /></ratings></statistics>
+  </item>`;
+
+/** Wraps items in a `thing` response. */
+export const thingsXml = (...items: string[]) =>
+  `<?xml version="1.0" encoding="utf-8"?>\n<items termsofuse="https://boardgamegeek.com/xmlapi/termsofuse">\n${items.join('\n')}\n</items>`;
+
+// Search "azul": a popular partial match listed before an obscure exact match, plus two expansions.
+export const AZUL_SEARCH = `<?xml version="1.0" encoding="utf-8"?>
+<items total="5" termsofuse="https://boardgamegeek.com/xmlapi/termsofuse">
+  <item type="boardgame" id="600001"><name type="primary" value="Azul: Summer Pavilion" /></item>
+  <item type="boardgameexpansion" id="600003"><name type="primary" value="Azul: Crystal Mosaic" /></item>
+  <item type="boardgame" id="600002"><name type="primary" value="Azul" /></item>
+  <item type="boardgameexpansion" id="600004"><name type="primary" value="Azul: Obscure Add-on" /></item>
+  <item type="boardgame" id="600005"><name type="primary" value="The Azul Affair" /></item>
+</items>`;
+
+export const azulThing = (ids: number[]) =>
+  thingsXml(
+    ...ids.flatMap((id) => {
+      const rows: Record<number, [string, string, number]> = {
+        600001: ['boardgame', 'Azul: Summer Pavilion', 40000],
+        600002: ['boardgame', 'Azul', 100],
+        600003: ['boardgameexpansion', 'Azul: Crystal Mosaic', 500],
+        600004: ['boardgameexpansion', 'Azul: Obscure Add-on', 5],
+        600005: ['boardgame', 'The Azul Affair', 3000],
+      };
+      const row = rows[id];
+      return row ? [thingItem(id, row[0], row[1], row[2])] : [];
+    }),
+  );
