@@ -1,12 +1,26 @@
+import { sValidator } from '@hono/standard-validator';
 import { Hono, type MiddlewareHandler } from 'hono';
+import * as v from 'valibot';
 import { bggClient } from '../bgg/client.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { authenticate } from '../middleware/authenticate.js';
+import { rejectInvalid } from '../validation.js';
 import { GamesService } from './service.js';
 import { getGames } from './store.js';
 
 const MAX_IDS = 50;
+/** One BGG request's worth. */
+const MAX_LOAD_IDS = 20;
+
+const LOAD_MESSAGE = `ids needs 1 to ${MAX_LOAD_IDS} game ids`;
+const loadSchema = v.object({
+  ids: v.pipe(
+    v.array(v.pipe(v.number(LOAD_MESSAGE), v.safeInteger(LOAD_MESSAGE), v.minValue(1, LOAD_MESSAGE)), LOAD_MESSAGE),
+    v.minLength(1, LOAD_MESSAGE),
+    v.maxLength(MAX_LOAD_IDS, LOAD_MESSAGE),
+  ),
+});
 
 const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   const { success } = await c.env.GAMES_LIMITER.limit({ key: c.get('user').userId });
@@ -20,6 +34,10 @@ export const gamesRoutes = new Hono<AppEnv>()
     const q = (c.req.query('q') ?? '').trim();
     if (q.length < 2) throw new ApiError('Search needs at least 2 characters', 400);
     return c.json(await new GamesService(c.env.DB, bggClient(c.env)).search(q));
+  })
+  .post('/load', rateLimit, sValidator('json', loadSchema, rejectInvalid), async (c) => {
+    const { ids } = c.req.valid('json');
+    return c.json({ games: await new GamesService(c.env.DB, bggClient(c.env)).loadGames(ids) });
   })
   .get('/:bggId', async (c) => {
     const raw = c.req.param('bggId');

@@ -24,6 +24,7 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 
 - `BggClient` (`src/bgg/client.ts`) calls the BGG XML API with `BGG_TOKEN` (a Worker secret, `wrangler secret put BGG_TOKEN`; local: `.dev.vars`) as a Bearer token. It retries once after `BGG_RETRY_DELAY_MS` (default 2000) on 202, 429, 5xx, or a 200 whose body has no `<items>` root (an error page or a message), then 503. Nothing from such an answer is parsed or cached. `things(ids)` fetches in sequential batches of 20. Build it with `bggClient(env)`.
 - Games are cached in D1 (`games`, `game_links`). `GamesService` serves from D1 and refetches after 30 days. Search results are cached 24 h.
+- `POST /api/games/load` takes 1 to 20 IDs and fetches the missing and old ones in one BGG request. `GET /api/games?ids=` reads D1 only.
 - `/img/bgg/*` proxies BGG images same-origin so the service worker can cache them. It is listed in `run_worker_first`, and API image URLs are rewritten to it. It shares the app's origin, where the login token is readable, so it passes on only the listed image types (never SVG), follows no redirects and sends `nosniff` and a sandbox CSP. Raise `CACHE_VERSION` in `src/images/routes.ts` when tightening these rules.
 
 ## Sync
