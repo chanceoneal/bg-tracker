@@ -100,6 +100,23 @@ describe('GET /api/games/search', () => {
     expect(await res.json()).toEqual({ error: 'BoardGameGeek is busy, try again shortly' });
   });
 
+  it.each([
+    ['an HTML page', '<html><body>Sorry</body></html>'],
+    ['a message', '<message>Please try again later</message>'],
+    ['an empty body', ''],
+  ])('does not cache %s as "no games": a later search asks again', async (name, body) => {
+    const { token } = await registerUser();
+    mockBgg({ search: body });
+    const res = await search(token, `azul after ${name}`);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'BoardGameGeek is busy, try again shortly' });
+    vi.restoreAllMocks();
+    mockBgg({ search: AZUL_SEARCH, thing: azulThing });
+    const later = await search(token, `azul after ${name}`);
+    expect(later.status).toBe(200);
+    expect((await later.json<SearchBody>()).base).not.toHaveLength(0);
+  });
+
   it('limits each user to 30 searches a minute', async () => {
     const [a, b] = [await registerUser(), await registerUser()];
     mockBgg({ search: EMPTY_ITEMS, thing: () => thingsXml() });

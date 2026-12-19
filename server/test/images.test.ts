@@ -54,6 +54,48 @@ describe('image proxy', () => {
     expect(await res.json()).toEqual({ error: 'Image not found' });
   });
 
+  it.each(['image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'IMAGE/PNG; charset=binary'])('serves %s, locked down', async (type) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('x', { headers: { 'content-type': type } }));
+    const path = `/img/bgg/allowed/${encodeURIComponent(type)}`;
+    for (const res of [await api(path), await api(path)]) {
+      expect(res.status).toBe(200);
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+      await res.arrayBuffer();
+    }
+  });
+
+  it.each([
+    ['HTML', () => new Response('<script>1</script>', { headers: { 'content-type': 'text/html' } })],
+    ['SVG', () => new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } })],
+    ['no type', () => new Response(new Uint8Array([1]))],
+    ['a redirect', () => new Response(null, { status: 302, headers: { location: 'https://evil.com/x.png' } })],
+  ])('refuses %s with an uncached 502', async (name, upstream) => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => upstream());
+    const path = `/img/bgg/refused/${encodeURIComponent(name)}`;
+    for (let i = 0; i < 2; i++) {
+      const res = await api(path);
+      expect(res.status).toBe(502);
+      expect(res.headers.get('cache-control')).toBeNull();
+      expect(res.headers.get('location')).toBeNull();
+      expect(await res.json()).toEqual({ error: 'Not an image' });
+    }
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls[0][1]).toMatchObject({ redirect: 'manual' });
+  });
+
+  it('ignores responses cached before the rules existed', async () => {
+    const url = 'https://bg.test/img/bgg/old/pic.png';
+    await caches.default.put(
+      new Request(url),
+      new Response('<script>1</script>', { headers: { 'content-type': 'text/html', 'cache-control': 'public, max-age=2592000' } }),
+    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => png());
+    const res = await api('/img/bgg/old/pic.png');
+    expect(res.headers.get('content-type')).toBe('image/png');
+    await res.arrayBuffer();
+  });
+
   it('still returns JSON 404 for unknown API paths', async () => {
     const res = await api('/api/nope');
     expect(res.status).toBe(404);

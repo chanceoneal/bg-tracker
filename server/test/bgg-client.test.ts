@@ -36,4 +36,34 @@ describe('BggClient', () => {
     mockBgg({ search: () => new Response('', { status: 502 }) });
     await expect(new BggClient('tok', 0).search('x')).rejects.toMatchObject({ status: 503, message: 'BoardGameGeek is busy, try again shortly' });
   });
+
+  const BUSY = { status: 503, message: 'BoardGameGeek is busy, try again shortly' };
+  const NOT_RESULTS: [string, () => Response][] = [
+    ['a 202', () => new Response(EMPTY_ITEMS, { status: 202 })],
+    ['an HTML page', () => new Response('<!DOCTYPE html><html><body>Down for <items>maintenance</items></body></html>')],
+    ['a message', () => new Response('<?xml version="1.0"?><message>Your request has been accepted</message>')],
+    ['an empty body', () => new Response('')],
+  ];
+
+  it.each(NOT_RESULTS)('is busy when %s comes back twice', async (_name, response) => {
+    const spy = mockBgg({ search: response, thing: response });
+    await expect(new BggClient('tok', 0).search('x')).rejects.toMatchObject(BUSY);
+    expect(spy).toHaveBeenCalledTimes(2);
+    await expect(new BggClient('tok', 0).things([1])).rejects.toMatchObject(BUSY);
+  });
+
+  it.each(NOT_RESULTS)('uses the retry after %s', async (_name, response) => {
+    let calls = 0;
+    mockBgg({ search: () => (++calls === 1 ? response() : new Response(SEARCH)) });
+    expect((await new BggClient('tok', 0).search('cascadia')).length).toBeGreaterThan(0);
+  });
+
+  it.each(['<items total="0"/>', '<items></items>', '\uFEFF<?xml version="1.0"?>\n<!-- hi -->\n<items total="0"></items>'])(
+    'accepts an empty result (%s)',
+    async (xml) => {
+      const spy = mockBgg({ search: xml });
+      expect(await new BggClient('tok', 0).search('x')).toEqual([]);
+      expect(spy).toHaveBeenCalledTimes(1);
+    },
+  );
 });

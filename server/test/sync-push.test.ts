@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
+import { upsertStatement } from '../src/sync/service.js';
+import { SYNCED_TABLES } from '../src/sync/tables.js';
 import { api, auth, jsonPost, registerUser } from './helpers.js';
 
 type Row = { id: string; user_id: string; name: string; matched_bgg_id: number | null; updated_seq: number; deleted: number };
@@ -101,6 +103,20 @@ describe('POST /api/sync/push', () => {
       { status: 'rejected', reason: 'Not yours' },
     ]);
     expect(await row(id)).toEqual(before);
+  });
+
+  it("leaves another user's record alone when ownership changed after the check", async () => {
+    const owner = await registerUser();
+    const other = await registerUser();
+    const id = crypto.randomUUID();
+    await push(owner.token, [upsert(id, 'Mine')]);
+    const before = await row(id);
+    const write = (userId: string) =>
+      upsertStatement(env.DB, SYNCED_TABLES['placeholder_games'], userId, { id, name: 'Written' }, new Date().toISOString()).run();
+    await write(other.user.id);
+    expect(await row(id)).toEqual(before);
+    await write(owner.user.id);
+    expect(await row(id)).toMatchObject({ user_id: owner.user.id, name: 'Written' });
   });
 
   it('rejects an invalid record with the validation message', async () => {

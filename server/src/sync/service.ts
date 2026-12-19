@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { SYNCED_TABLES } from './tables.js';
+import { SYNCED_TABLES, type SyncedTable } from './tables.js';
 
 export type Mutation = {
   mutationId: string;
@@ -47,6 +47,32 @@ async function findOwners(db: D1Database, table: string, ids: string[]): Promise
     for (const r of results) owners.set(r.id, { user_id: r.user_id });
   }
   return owners;
+}
+
+/**
+ * Writes a record with the current sequence number. The owner check at the end holds even if the
+ * record was created by someone else after `canWrite` ran. A later table that several people may
+ * write needs its own rule here.
+ */
+export function upsertStatement(
+  db: D1Database,
+  table: SyncedTable,
+  userId: string,
+  record: Record<string, unknown>,
+  now: string,
+): D1PreparedStatement {
+  const entries = Object.entries(table.fields);
+  const columns = entries.map(([, column]) => column);
+  const values = entries.map(([field]) => record[field] ?? null);
+  return db
+    .prepare(
+      `INSERT INTO ${table.name} (id, user_id, ${columns.join(', ')}, updated_seq, deleted, created_at, updated_at) ` +
+        `VALUES (?, ?, ${placeholders(columns.length)}, (SELECT seq FROM sync_seq), 0, ?, ?) ` +
+        `ON CONFLICT(id) DO UPDATE SET ${columns.map((c) => `${c} = excluded.${c}`).join(', ')}, ` +
+        `updated_seq = excluded.updated_seq, deleted = 0, updated_at = excluded.updated_at ` +
+        `WHERE ${table.name}.user_id = excluded.user_id`,
+    )
+    .bind(String(record['id']), userId, ...values, now, now);
 }
 
 /**
@@ -115,20 +141,7 @@ export async function push(db: D1Database, userId: string, mutations: Mutation[]
         );
       }
     } else {
-      const entries = Object.entries(table.fields);
-      const columns = entries.map(([, column]) => column);
-      const values = entries.map(([field]) => record[field] ?? null);
-      statements.push(
-        db.prepare('UPDATE sync_seq SET seq = seq + 1'),
-        db
-          .prepare(
-            `INSERT INTO ${table.name} (id, user_id, ${columns.join(', ')}, updated_seq, deleted, created_at, updated_at) ` +
-              `VALUES (?, ?, ${placeholders(columns.length)}, (SELECT seq FROM sync_seq), 0, ?, ?) ` +
-              `ON CONFLICT(id) DO UPDATE SET ${columns.map((c) => `${c} = excluded.${c}`).join(', ')}, ` +
-              `updated_seq = excluded.updated_seq, deleted = 0, updated_at = excluded.updated_at`,
-          )
-          .bind(id, userId, ...values, now, now),
-      );
+      statements.push(db.prepare('UPDATE sync_seq SET seq = seq + 1'), upsertStatement(db, table, userId, record, now));
       tableOwners.set(id, existing ?? { user_id: userId });
     }
     statements.push(log);

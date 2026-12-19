@@ -1,6 +1,6 @@
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
-import { parseSearch, parseThings, type ParsedGame, type ParsedSearchItem } from './parse.js';
+import { isResult, parseSearch, parseThings, type ParsedGame, type ParsedSearchItem } from './parse.js';
 
 const BASE_URL = 'https://boardgamegeek.com/xmlapi2';
 const BATCH_SIZE = 20;
@@ -35,24 +35,28 @@ export class BggClient {
       throw new ApiError('BoardGameGeek is not configured', 500);
     }
     const init = { headers: { Authorization: `Bearer ${this.token}`, 'User-Agent': 'BgTracker/1.0' } };
-    let response = await fetch(`${BASE_URL}${path}`, init);
-    if (retryable(response.status)) {
-      await this.sleep(this.retryDelayMs);
-      response = await fetch(`${BASE_URL}${path}`, init);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) await this.sleep(this.retryDelayMs);
+      const response = await fetch(`${BASE_URL}${path}`, init);
+      if (response.ok && response.status !== 202) {
+        const body = await response.text();
+        if (isResult(body)) return body;
+        console.error(`BGG answered ${path} without a result`);
+        continue;
+      }
+      await response.body?.cancel();
+      if (!busy(response.status)) {
+        console.error(`BGG responded ${response.status} for ${path}`);
+        throw new ApiError('BoardGameGeek returned an unexpected response', 502);
+      }
     }
-    if (retryable(response.status)) {
-      throw new ApiError('BoardGameGeek is busy, try again shortly', 503);
-    }
-    if (!response.ok) {
-      console.error(`BGG responded ${response.status} for ${path}`);
-      throw new ApiError('BoardGameGeek returned an unexpected response', 502);
-    }
-    return response.text();
+    throw new ApiError('BoardGameGeek is busy, try again shortly', 503);
   }
 }
 
-function retryable(status: number): boolean {
-  return status === 429 || status >= 500;
+/** BGG answers 202 while it is still preparing a result. */
+function busy(status: number): boolean {
+  return status === 202 || status === 429 || status >= 500;
 }
 
 /** Builds the client from Worker bindings. */

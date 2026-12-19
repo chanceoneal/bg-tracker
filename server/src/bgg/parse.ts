@@ -35,6 +35,11 @@ const parser = new XMLParser({
 
 const entities = htmlDecoder();
 
+/** Whether the body is a BGG result, which may be empty, rather than an error page or a message. */
+export function isResult(xml: string): boolean {
+  return /^\s*(?:<[?!][^>]*>\s*)*<items[\s/>]/.test(xml);
+}
+
 function items(xml: string): Node[] {
   return parser.parse(xml).items?.item ?? [];
 }
