@@ -1,0 +1,109 @@
+@if (leaving()) {
+  <!-- Deleted; on its way to the games page. -->
+} @else if (placeholder(); as placeholder) {
+  <div class="max-w-[620px]">
+    <h1 class="my-1.5 text-2xl font-extrabold wrap-anywhere">
+      {{ placeholder.name }}
+      <span
+        class="inline-block rounded-full px-[7px] py-0.5 align-middle text-[11px] font-bold
+               bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+        >Placeholder</span
+      >
+    </h1>
+    <p class="text-[13px] text-gray-500 dark:text-gray-400">
+      Added offline. Match it to the real game when you're back online.
+    </p>
+
+    <a
+      routerLink="/games"
+      [queryParams]="{ q: placeholder.name, match: placeholder.id }"
+      class="my-4 flex min-h-14 items-center justify-center gap-2 rounded-[14px] px-4 py-[18px] text-[17px] font-semibold
+             bg-blue-600 text-white hover:bg-blue-700">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      Find on BoardGameGeek
+    </a>
+
+    @if (editing()) {
+      <div class="rounded-[14px] border p-3.5 border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+        <label for="placeholder-name" class="block text-[13px] font-semibold text-gray-500 dark:text-gray-400"
+          >Name</label
+        >
+        <input
+          #nameBox
+          id="placeholder-name"
+          type="text"
+          autocomplete="off"
+          enterkeyhint="done"
+          [value]="draft()"
+          [attr.aria-invalid]="problem() ? 'true' : null"
+          [attr.aria-describedby]="problem() || message() ? 'placeholder-name-problem' : null"
+          (input)="onInput($event)"
+          (keydown.enter)="$event.preventDefault(); save(placeholder)"
+          (keydown.escape)="close()"
+          class="mt-1 min-h-12 w-full rounded-xl border px-3 text-base outline-none focus:ring-2 focus:ring-blue-500
+                 border-gray-300 bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100" />
+        @if (problem() || message()) {
+          <p id="placeholder-name-problem" role="alert" class="mt-2 text-[13px] text-red-700 dark:text-red-400">
+            {{ problem() || message() }}
+          </p>
+        }
+        <div class="mt-3 flex gap-2.5">
+          <button
+            type="button"
+            (click)="save(placeholder)"
+            [disabled]="!!problem() || busy()"
+            class="min-h-12 flex-1 cursor-pointer rounded-xl px-4 py-3 font-semibold
+                   bg-blue-600 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+            Save
+          </button>
+          <button
+            type="button"
+            (click)="close()"
+            class="min-h-12 flex-1 cursor-pointer rounded-xl border px-4 py-3 font-semibold
+                   border-gray-200 bg-white text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
+            Cancel
+          </button>
+        </div>
+      </div>
+    } @else {
+      <div class="flex gap-2.5">
+        <button
+          #renameButton
+          type="button"
+          (click)="startRename(placeholder.name)"
+          class="min-h-12 flex-1 cursor-pointer rounded-xl border px-4 py-3 font-semibold
+                 border-gray-200 bg-white text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
+          Rename
+        </button>
+        <button
+          type="button"
+          (click)="remove(placeholder)"
+          [disabled]="busy()"
+          class="min-h-12 flex-1 cursor-pointer rounded-xl px-4 py-3 font-semibold
+                 bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400">
+          Delete
+        </button>
+      </div>
+      @if (message()) {
+        <p role="alert" class="mt-3 text-[13px] text-red-700 dark:text-red-400">{{ message() }}</p>
+      }
+    }
+  </div>
+} @else if (placeholder() === null) {
+  <div
+    class="mt-[30px] rounded-[14px] border border-dashed px-4 py-[26px] text-center
+           border-gray-300 text-gray-500 dark:border-gray-700 dark:text-gray-400">
+    <p role="status">This placeholder no longer exists</p>
+    <a
+      routerLink="/games"
+      class="mt-3.5 flex min-h-12 w-full items-center justify-center rounded-xl border px-4 py-3 font-semibold
+             border-gray-200 bg-white text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+      >Back to games</a
+    >
+  </div>
+} @else {
+  <p role="status" class="mt-[30px] text-center text-2xl text-gray-500 dark:text-gray-400">
+    <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+    <span class="sr-only">Loading the placeholder</span>
+  </p>
+}

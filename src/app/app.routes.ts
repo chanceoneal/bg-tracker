@@ -24,6 +24,13 @@ export const routes: Routes = [
         title: 'Games',
       },
       {
+        path: 'games/p/:id',
+        loadComponent: () =>
+          import('./games/placeholder-page/placeholder-page').then(m => m.PlaceholderPageComponent),
+        title: 'Placeholder',
+        data: { back: '/games' },
+      },
+      {
         path: 'games/:bggId',
         canMatch: [hasGameId],
         loadComponent: () => import('./games/game-page/game-page').then(m => m.GamePageComponent),

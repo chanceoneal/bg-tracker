@@ -270,6 +270,29 @@ describe('SearchComponent', () => {
     expect(url()).toBe('/games/p/new-id');
   });
 
+  it('never makes a placeholder name longer than the server accepts', async () => {
+    online.set(false);
+    const long = 'x'.repeat(150);
+    const { type, wait, button, box } = await render();
+    expect(box().maxLength).toBe(100);
+    // A paste or a script can get past the attribute.
+    type(long);
+    await wait(300);
+    expect(box().value).toBe('x'.repeat(100));
+    button('as a placeholder')!.click();
+    await wait();
+    expect(create.mock.calls).toEqual([['x'.repeat(100)]]);
+  });
+
+  it('cuts a longer q in the URL to 100 characters', async () => {
+    online.set(false);
+    const { box, button, wait } = await render(`/games?q=${'y'.repeat(150)}`);
+    expect(box().value).toBe('y'.repeat(100));
+    button('as a placeholder')!.click();
+    await wait();
+    expect(create.mock.calls).toEqual([['y'.repeat(100)]]);
+  });
+
   it('says so when the placeholder could not be saved, and lets the user try again', async () => {
     online.set(false);
     create.mockRejectedValueOnce(new Error('quota'));

@@ -203,7 +203,10 @@ export class SearchComponent {
   }
 
   protected onInput(event: Event): void {
-    this.text.set((event.target as HTMLInputElement).value);
+    const box = event.target as HTMLInputElement;
+    // The attribute stops typing; a paste or a script can still get past it.
+    if (box.value.length > MAX_QUERY) box.value = box.value.slice(0, MAX_QUERY);
+    this.text.set(box.value);
     this.error.set('');
     clearTimeout(this.typingTimer);
     this.typingTimer = setTimeout(() => this.settle(), TYPING_DELAY_MS);
