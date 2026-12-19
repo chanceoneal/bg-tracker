@@ -9,7 +9,7 @@ import { DbService } from '../sync/db.service';
 import { SyncStore } from '../sync/sync-store';
 import { CollectionService } from './collection.service';
 import { GameIdentity } from './collection.types';
-import { loginAs } from './testing';
+import { loginAs, makeGame } from './testing';
 
 @Component({ template: '' })
 class Blank {}
@@ -125,6 +125,16 @@ describe('CollectionService', () => {
     await vi.waitFor(() => {
       TestBed.tick();
       expect([...(service.listsByGame().get(ROOT.bggId) ?? [])].sort()).toEqual(['owned', 'want_to_play']);
+    });
+  });
+
+  it('exposes the stored copies of listed games only', async () => {
+    await dbs.current().games.bulkAdd([makeGame(ROOT.bggId, 'Root'), makeGame(9, 'Other')]);
+    await service.set(ROOT, 'owned', true);
+    await service.set(AZUL, 'owned', true);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect([...(service.games() ?? new Map()).keys()]).toEqual([ROOT.bggId]);
     });
   });
 });

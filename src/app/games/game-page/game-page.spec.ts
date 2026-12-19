@@ -1,8 +1,10 @@
-import { Component, DestroyRef, WritableSignal, inject, signal } from '@angular/core';
+import { Component, DestroyRef, WritableSignal, computed, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
+import { CollectionService } from '../../collection/collection.service';
+import { CollectionEntry, ListName } from '../../collection/collection.types';
 import { PageTitle } from '../../shell/page-title';
 import { CachedGame } from '../../sync/app-db';
 import { DbService } from '../../sync/db.service';
@@ -41,6 +43,9 @@ describe('GamePageComponent', () => {
   let db: WritableSignal<object>;
   let copies: Map<number, WritableSignal<CachedGame | null | undefined>>;
   let stopped: number[];
+  let entries: WritableSignal<CollectionEntry[] | undefined>;
+  let games: WritableSignal<ReadonlyMap<number, CachedGame>>;
+  const setList = vi.fn();
   const recordView = vi.fn();
   const retry = vi.fn();
 
@@ -53,6 +58,9 @@ describe('GamePageComponent', () => {
     online = signal(true);
     db = signal({});
     copies = new Map();
+    entries = signal<CollectionEntry[] | undefined>([]);
+    games = signal(new Map());
+    setList.mockReset().mockResolvedValue({ added: [], removed: [] });
     stopped = [];
     recordView.mockReset().mockResolvedValue(undefined);
     retry.mockReset();
@@ -64,6 +72,15 @@ describe('GamePageComponent', () => {
         ]),
         { provide: NetworkService, useValue: { online } },
         { provide: DbService, useValue: { db } },
+        {
+          provide: CollectionService,
+          useFactory: () => ({
+            entries,
+            games,
+            listsByGame: computed(() => new Map((entries() ?? []).map(e => [e.bggId, new Set([e.list])]))),
+            set: setList,
+          }),
+        },
         {
           provide: GameRepository,
           useValue: {
@@ -256,5 +273,61 @@ describe('GamePageComponent', () => {
     await go('/games');
     await go('/games/1');
     expect(el.textContent).not.toContain('Cascadia 2021');
+  });
+
+  describe('lists', () => {
+    const entry = (game: CachedGame, list: ListName = 'owned'): CollectionEntry => ({
+      id: `${game.bggId}-${list}`, bggId: game.bggId, name: game.name, kind: game.kind, list, updatedAt: '',
+    });
+    const HILLS = { bggId: 3, name: 'Cascadia: Rolling Hills' };
+    const WITH_TWO = { ...CASCADIA, expansions: [HILLS, ...CASCADIA.expansions] };
+    const labels = (el: HTMLElement) => [...el.querySelectorAll('button[aria-pressed]')].map(b => b.getAttribute('aria-label'));
+
+    it('has all three lists for the game and Owned for each expansion', async () => {
+      copy(1).set(CASCADIA);
+      const { el } = await render();
+      expect(labels(el)).toEqual([
+        'Cascadia: Owned', 'Cascadia: Wishlist', 'Cascadia: Want to Play', 'Cascadia: Landmarks: Owned',
+      ]);
+      el.querySelector<HTMLButtonElement>('[aria-label="Cascadia: Landmarks: Owned"]')!.click();
+      expect(setList).toHaveBeenCalledWith({ bggId: 2, name: 'Cascadia: Landmarks', kind: 'expansion' }, 'owned', true);
+    });
+
+    it("has all three lists on an expansion's page, and none for its base games", async () => {
+      copy(2).set(LANDMARKS);
+      const { el } = await render(2);
+      expect(labels(el)).toHaveLength(3);
+      expect(labels(el)[0]).toBe('Cascadia: Landmarks: Owned');
+    });
+
+    it('lists owned expansions first, in an order that stays while the page is open', async () => {
+      copy(1).set(WITH_TWO);
+      entries.set(undefined);
+      const { el, settle, go } = await render();
+      const names = () => [...el.querySelectorAll('li a')].map(a => a.textContent!.trim());
+      expect(names()).toEqual([HILLS.name, 'Cascadia: Landmarks']);
+      entries.set([entry(LANDMARKS)]);
+      await settle();
+      expect(names()).toEqual(['Cascadia: Landmarks', HILLS.name]);
+      entries.set([entry(makeGame(3, HILLS.name, { kind: 'expansion' }))]);
+      await settle();
+      expect(names()).toEqual(['Cascadia: Landmarks', HILLS.name]);
+      await go('/games');
+      await go('/games/1');
+      expect(names()).toEqual([HILLS.name, 'Cascadia: Landmarks']);
+    });
+
+    it('shows the players with owned expansions only when they change the range', async () => {
+      copy(1).set(CASCADIA);
+      const { facts, settle } = await render();
+      expect(facts()[0]).toBe('Players 1–4 (best 3–4)');
+      entries.set([entry(LANDMARKS)]);
+      games.set(new Map([[2, { ...LANDMARKS, minPlayers: 1, maxPlayers: 4 }]]));
+      await settle();
+      expect(facts()[0]).toBe('Players 1–4 (best 3–4)');
+      games.set(new Map([[2, { ...LANDMARKS, minPlayers: 1, maxPlayers: 6 }]]));
+      await settle();
+      expect(facts()[0]).toBe('Players 1–4 (best 3–4)1–6 with yours');
+    });
   });
 });

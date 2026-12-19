@@ -1,7 +1,7 @@
 import { Injectable, computed, inject } from '@angular/core';
 
 import { AuthService } from '../services/auth.service';
-import { AppDb } from '../sync/app-db';
+import { AppDb, CachedGame } from '../sync/app-db';
 import { DbService } from '../sync/db.service';
 import { liveSignal } from '../sync/live-signal';
 import { Change, SyncStore } from '../sync/sync-store';
@@ -21,6 +21,12 @@ export class CollectionService {
 
   /** `undefined` while loading. */
   readonly entries = liveSignal<CollectionEntry[] | undefined>(db => db.collection_entries.toArray(), undefined);
+  /** The stored copies of games on any list. `undefined` while loading. */
+  readonly games = liveSignal<ReadonlyMap<number, CachedGame> | undefined>(async db => {
+    const bggIds = new Set((await db.collection_entries.toArray()).map(entry => entry.bggId));
+    const games = await db.games.bulkGet([...bggIds]);
+    return new Map(games.flatMap(game => (game ? [[game.bggId, game] as const] : [])));
+  }, undefined);
   readonly listsByGame = computed<ReadonlyMap<number, ReadonlySet<ListName>>>(() => {
     const lists = new Map<number, Set<ListName>>();
     for (const { bggId, list } of this.entries() ?? []) {

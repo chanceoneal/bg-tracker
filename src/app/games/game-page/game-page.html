@@ -19,6 +19,8 @@
         }
       </p>
 
+      <app-list-buttons class="mt-3.5 block" [game]="game" />
+
       @if (facts().length > 0) {
         <dl class="my-3.5 grid grid-cols-2 gap-2.5">
           @for (fact of facts(); track fact.label) {
@@ -28,6 +30,9 @@
                 {{ fact.value }}
                 @if (fact.note) {
                   <span class="text-[13px] font-normal text-gray-500 dark:text-gray-400">{{ fact.note }}</span>
+                }
+                @if (fact.extra) {
+                  <span class="block text-[13px] font-normal text-gray-500 dark:text-gray-400">{{ fact.extra }}</span>
                 }
               </dd>
             </div>
@@ -45,12 +50,15 @@
         </h2>
         <ul class="rounded-[14px] border px-3.5 border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
           @for (ref of list.games; track ref.bggId) {
-            <li class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
+            <li class="flex items-center gap-3 border-b border-gray-200 last:border-b-0 dark:border-gray-700">
               <a
                 [routerLink]="['/games', ref.bggId]"
-                class="flex min-h-11 items-center py-2.5 font-semibold wrap-anywhere text-blue-600 dark:text-blue-400"
+                class="flex min-h-11 min-w-0 flex-1 items-center py-2.5 font-semibold wrap-anywhere text-blue-600 dark:text-blue-400"
                 ><span class="min-w-0">{{ ref.name }}</span></a
               >
+              @if (list.canOwn) {
+                <app-list-buttons class="flex-none py-1.5" [game]="expansion(ref)" [lists]="['owned']" />
+              }
             </li>
           }
         </ul>

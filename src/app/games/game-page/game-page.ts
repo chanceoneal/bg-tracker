@@ -6,6 +6,7 @@ import {
   createEnvironmentInjector,
   effect,
   inject,
+  linkedSignal,
   runInInjectionContext,
   signal,
   untracked,
@@ -14,6 +15,10 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 
+import { ownedExpansions, playersWithExpansions } from '../../collection/collection-rows';
+import { CollectionService } from '../../collection/collection.service';
+import { GameIdentity } from '../../collection/collection.types';
+import { ListButtonsComponent } from '../../collection/list-buttons';
 import { PageTitle } from '../../shell/page-title';
 import { AppDb, CachedGame } from '../../sync/app-db';
 import { DbService } from '../../sync/db.service';
@@ -23,7 +28,7 @@ import { GameRepository, GameSignal } from '../game-repository';
 import { GameRef } from '../game.types';
 import { formatPlayers, formatRating, formatTime, formatWeight } from './game-format';
 
-type Fact = { label: string; value: string; note: string };
+type Fact = { label: string; value: string; note: string; extra?: string };
 
 /** Games shown since the app started, so coming back to one renders it at once and can scroll back. */
 @Injectable({ providedIn: 'root' })
@@ -45,13 +50,14 @@ class ShownGames {
 /** `/games/:bggId`: one game from BoardGameGeek, from the copy on the device. */
 @Component({
   selector: 'app-game-page',
-  imports: [RouterLink, BggCreditComponent],
+  imports: [RouterLink, BggCreditComponent, ListButtonsComponent],
   templateUrl: './game-page.html',
 })
 export class GamePageComponent {
   private readonly repo = inject(GameRepository);
   private readonly dbs = inject(DbService);
   private readonly shown = inject(ShownGames);
+  private readonly collection = inject(CollectionService);
   private readonly environment = inject(EnvironmentInjector);
   protected readonly online = inject(NetworkService).online;
 
@@ -74,19 +80,48 @@ export class GamePageComponent {
   protected readonly facts = computed<Fact[]>(() => {
     const game = this.game();
     if (!game) return [];
+    const players = fact('Players', formatPlayers(game.minPlayers, game.maxPlayers, game.bestPlayers));
+    const withYours = this.playersWithYours();
     return [
-      fact('Players', formatPlayers(game.minPlayers, game.maxPlayers, game.bestPlayers)),
+      players && withYours ? { ...players, extra: `${withYours} with yours` } : players,
       fact('Time', formatTime(game.minTime, game.maxTime, game.playingTime)),
       fact('Weight', formatWeight(game.weight)),
       fact('BGG rating', formatRating(game.bggRating)),
     ].filter(f => f !== null);
   });
-  protected readonly links = computed<{ heading: string; games: GameRef[] }[]>(() => {
+
+  private readonly owned = computed(
+    () => new Map((this.collection.entries() ?? []).filter(e => e.list === 'owned').map(e => [e.bggId, e.kind])),
+  );
+  /** The player range with the user's expansions, when they change it. */
+  private readonly playersWithYours = computed(() => {
+    const game = this.game();
+    if (!game) return null;
+    const games = new Map(this.collection.games()).set(game.bggId, game);
+    const mine = ownedExpansions(this.owned(), games).get(game.bggId) ?? [];
+    const { min, max } = playersWithExpansions(game, mine.map(id => games.get(id)));
+    return min === game.minPlayers && max === game.maxPlayers ? null : formatPlayers(min, max, []);
+  });
+  /** What was owned when the page opened, so an expansion doesn't jump away when its button is used. */
+  private readonly ownedAtOpen = linkedSignal<{ bggId: number; ready: boolean }, ReadonlySet<number>>({
+    source: () => ({ bggId: this.bggId(), ready: this.collection.entries() !== undefined }),
+    computation: (source, previous) =>
+      previous?.source.ready && previous.source.bggId === source.bggId
+        ? previous.value
+        : new Set(untracked(this.owned).keys()),
+  });
+
+  protected readonly links = computed<{ heading: string; games: GameRef[]; canOwn: boolean }[]>(() => {
     const game = this.game();
     if (!game) return [];
+    const owned = this.ownedAtOpen();
     return [
-      { heading: 'Expands', games: game.baseGames },
-      { heading: 'Expansions', games: game.expansions },
+      { heading: 'Expands', games: game.baseGames, canOwn: false },
+      {
+        heading: 'Expansions',
+        games: [...game.expansions].sort((a, b) => Number(owned.has(b.bggId)) - Number(owned.has(a.bggId))),
+        canOwn: true,
+      },
     ].filter(list => list.games.length > 0);
   });
 
@@ -130,6 +165,10 @@ export class GamePageComponent {
     effect(() => {
       if (this.online()) this.brokenImages.set(new Set());
     });
+  }
+
+  protected expansion(ref: GameRef): GameIdentity {
+    return { ...ref, kind: 'expansion' };
   }
 
   protected retry(): void {
