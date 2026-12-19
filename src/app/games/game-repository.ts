@@ -104,6 +104,14 @@ export class GameRepository {
     });
   }
 
+  /** Fetches and saves up to 20 games. Returns the IDs received; the rest aren't on BoardGameGeek. */
+  async load(ids: number[]): Promise<number[]> {
+    const db = this.dbs.db();
+    const games = await this.api.load(ids);
+    if (!(await this.save(db, games))) throw new Error("The games couldn't be saved");
+    return games.map(game => game.bggId);
+  }
+
   async recordView(bggId: number): Promise<void> {
     await this.dbs.current().recentGames.put({ bggId, viewedAt: Date.now() });
   }
