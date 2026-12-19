@@ -255,22 +255,47 @@ describe('PlaceholderPageComponent', () => {
 
     it('deletes, then goes to /games replacing the page, without the missing message', async () => {
       vi.spyOn(window, 'confirm').mockReturnValue(true);
-      const { el, button, settle, router, url } = await render();
+      const { el, button, settle, router, url, harness } = await render();
       const navigate = vi.spyOn(router, 'navigate');
       const seen: string[] = [];
       remove.mockImplementation(async () => {
         // The live query reports the deletion before the call returns.
         record('p1').set(null);
-        await Promise.resolve();
+        harness.detectChanges();
+        await harness.fixture.whenStable();
         seen.push(el.textContent!);
       });
       button('Delete')!.click();
       await settle();
+      await vi.waitFor(() => expect(url()).toBe('/games'));
       expect(remove.mock.calls).toEqual([['p1']]);
       expect(navigate).toHaveBeenCalledWith(['/games'], { replaceUrl: true });
       expect(url()).toBe('/games');
       expect(seen.join()).not.toContain('no longer exists');
       expect(el.textContent).not.toContain('no longer exists');
+    });
+
+    it('shows the missing page, not a blank, when the navigation away does not happen', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const { el, button, settle, router, link } = await render();
+      remove.mockImplementation(async () => record('p1').set(null));
+      const navigate = vi.spyOn(router, 'navigate');
+      navigate.mockResolvedValueOnce(false);
+      button('Delete')!.click();
+      await settle();
+      expect(el.textContent).toContain('This placeholder no longer exists');
+      expect(link('Back to games')).toBeDefined();
+
+    });
+
+    it('also recovers when the navigation away throws', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const { el, button, settle, router } = await render();
+      remove.mockImplementation(async () => record('p1').set(null));
+      vi.spyOn(router, 'navigate').mockRejectedValueOnce(new Error('chunk'));
+      button('Delete')!.click();
+      await settle();
+      expect(el.textContent).toContain('This placeholder no longer exists');
     });
 
     it('says so and stays when deleting fails', async () => {

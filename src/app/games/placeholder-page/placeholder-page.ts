@@ -161,6 +161,15 @@ export class PlaceholderPageComponent {
     }
     if (this.id() !== id) return;
     // Replaces this page in the history: Back shouldn't lead to a placeholder that is gone.
-    await this.router.navigate(['/games'], { replaceUrl: true });
+    let arrived = false;
+    try {
+      arrived = await this.router.navigate(['/games'], { replaceUrl: true });
+    } catch {
+      // A page that can't load, for example.
+    }
+    if (!arrived && this.id() === id) {
+      this.busy.set(false);
+      this.leaving.set(false);
+    }
   }
 }
