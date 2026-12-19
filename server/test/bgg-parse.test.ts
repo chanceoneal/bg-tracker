@@ -28,6 +28,23 @@ describe('BGG XML parsing', () => {
     expect(description('Rock &amp; roll &amp;unknown; 5 &amp;lt; 6')).toBe('Rock & roll &unknown; 5 < 6');
   });
 
+  it('decodes every HTML entity in a description', () => {
+    const names = 'times bdquo iquest euro mdash hearts middot oelig scaron sup2 rarr ge alpha sbquo dagger permil lsaquo zwj lfloor eacute ocirc';
+    const xml = `<items><item type="boardgame" id="1"><description>${names.split(' ').map((n) => `&amp;${n};`).join(' ')}</description></item></items>`;
+    expect(parseThings(xml)[0].description).toBe(
+      '\u00d7 \u201e \u00bf \u20ac \u2014 \u2665 \u00b7 \u0153 \u0161 \u00b2 \u2192 \u2265 \u03b1 \u201a \u2020 \u2030 \u2039 \u200d \u230a \u00e9 \u00f4',
+    );
+  });
+
+  it('decodes names once, with the same entities', () => {
+    const xml = (value: string) => `<items><item type="boardgame" id="1"><name type="primary" value="${value}" />
+      <link type="boardgameexpansion" id="2" value="${value}" /></item></items>`;
+    const encoded = 'Caf&eacute; &hearts; &times; &#039;x&#039; &amp; &amp;amp;';
+    const decoded = "Caf\u00e9 \u2665 \u00d7 'x' & &amp;";
+    expect(parseThings(xml(encoded))[0]).toMatchObject({ name: decoded, expansions: [{ bggId: 2, name: decoded }] });
+    expect(parseSearch(xml(encoded))[0].name).toBe(decoded);
+  });
+
   it('parses an expansion with two base games', () => {
     const [g] = parseThings(LANDMARKS_THING);
     expect(g.kind).toBe('expansion');

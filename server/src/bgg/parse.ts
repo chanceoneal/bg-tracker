@@ -1,5 +1,5 @@
-import { COMMON_HTML, EntityDecoder, LATIN_ACCENTS } from '@nodable/entities';
 import { XMLParser } from 'fast-xml-parser';
+import { htmlDecoder } from './entities.js';
 
 export type ParsedSearchItem = { bggId: number; name: string; year: number | null };
 
@@ -29,11 +29,11 @@ type Node = Record<string, any>;
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '',
-  htmlEntities: true,
+  entityDecoder: htmlDecoder(),
   isArray: (tag, _path, _leaf, isAttribute) => !isAttribute && ['item', 'name', 'link', 'results', 'result', 'poll'].includes(tag),
 });
 
-const entities = new EntityDecoder({ namedEntities: { ...COMMON_HTML, ...LATIN_ACCENTS } });
+const entities = htmlDecoder();
 
 function items(xml: string): Node[] {
   return parser.parse(xml).items?.item ?? [];
