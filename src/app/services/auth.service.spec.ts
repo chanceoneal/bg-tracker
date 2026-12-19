@@ -17,7 +17,7 @@ describe('AuthService', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }, { path: 'login', component: Blank }])],
     });
     service = TestBed.inject(AuthService);
     httpTesting = TestBed.inject(HttpTestingController);
@@ -128,5 +128,49 @@ describe('AuthService', () => {
     expect(service.authenticated()).toBe(false);
     expect(service.user()).toBeNull();
     expect(router.url).toBe('/login');
+  });
+
+  describe('another tab changes the login', () => {
+    const user = { id: 'B', email: 'B@b.co', username: 'B' };
+
+    it('follows a login written by another tab', () => {
+      localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 3600, { userId: 'B' }));
+      localStorage.setItem('user', JSON.stringify(user));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'user' }));
+      expect(service.user()).toEqual(user);
+      expect(service.authenticated()).toBe(true);
+      expect(service.sessionExpired()).toBe(false);
+      expect(service.tokenUserId()).toBe('B');
+    });
+
+    it('follows a logout and goes to /login', async () => {
+      localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 3600));
+      localStorage.setItem('user', JSON.stringify(user));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'user' }));
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token' }));
+      expect(service.user()).toBeNull();
+      expect(service.authenticated()).toBe(false);
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(TestBed.inject(Router).url).toBe('/login');
+    });
+
+    it('follows localStorage.clear() (key null) and ignores unrelated keys', () => {
+      localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 3600));
+      localStorage.setItem('user', JSON.stringify(user));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'other' }));
+      expect(service.user()).toBeNull();
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+      expect(service.user()).toEqual(user);
+    });
+
+    it('tokenUserId reads the claim from the stored token and is null without one', () => {
+      expect(service.tokenUserId()).toBeNull();
+      localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 3600, { userId: 'Z' }));
+      expect(service.tokenUserId()).toBe('Z');
+      localStorage.setItem('token', 'garbage');
+      expect(service.tokenUserId()).toBeNull();
+    });
   });
 });

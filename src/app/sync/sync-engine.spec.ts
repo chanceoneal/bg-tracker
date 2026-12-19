@@ -5,6 +5,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { provideRouter } from '@angular/router';
 import Dexie from 'dexie';
 
+import { fakeToken } from '../../testing/tokens';
 import { AuthService } from '../services/auth.service';
 import { DbService } from './db.service';
 import { SyncEngine } from './sync-engine';
@@ -37,7 +38,7 @@ describe('SyncEngine', () => {
     auth.login({ email: 'A@b.co', password: 'hunter22' });
     http
       .expectOne('/api/auth/login')
-      .flush({ token: `x.${btoa(JSON.stringify({ exp }))}.y`, user: { id: 'A', email: 'A@b.co', username: 'A' } });
+      .flush({ token: fakeToken(exp, { userId: 'A' }), user: { id: 'A', email: 'A@b.co', username: 'A' } });
     TestBed.tick();
     store = TestBed.inject(SyncStore);
     engine = TestBed.inject(SyncEngine);

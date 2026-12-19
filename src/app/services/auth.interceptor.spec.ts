@@ -80,4 +80,13 @@ describe('authInterceptor', () => {
     expect(req.request.headers.has('ngsw-bypass')).toBe(false);
     req.flush('');
   });
+
+  it('ignores a 401 for a token another tab has since replaced', () => {
+    const auth = TestBed.inject(AuthService);
+    http.get('/api/games').subscribe({ error: () => {} });
+    const req = httpTesting.expectOne('/api/games');
+    localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 7200, { userId: 'B' }));
+    req.flush({ error: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.sessionExpired()).toBe(false);
+  });
 });

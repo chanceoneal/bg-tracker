@@ -14,7 +14,7 @@ const PUSH = '/api/sync/push';
 describe('appConfig sync wiring', () => {
   beforeEach(() => {
     localStorage.clear();
-    localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 3600));
+    localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 3600, { userId: 'A' }));
     localStorage.setItem('user', JSON.stringify({ id: 'A', email: 'A@b.co', username: 'A' }));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     TestBed.configureTestingModule({ providers: [...appConfig.providers, provideHttpClientTesting()] });

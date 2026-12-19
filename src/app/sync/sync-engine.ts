@@ -27,6 +27,11 @@ class SessionExpired extends Error {}
 /** The run belongs to a login that has since ended (stop() was called); it quietly gives up. */
 class RunAbandoned extends Error {}
 
+interface RunScope {
+  generation: number;
+  userId: string | null;
+}
+
 const PERIODIC_MS = 300_000;
 
 /** Pushes the outbox and pulls server changes, one run at a time across tabs. */
@@ -67,10 +72,13 @@ export class SyncEngine {
   runNow(): Promise<void> {
     if (this.queued) return this.queued;
     if (this.current) {
-      this.queued = this.current.then(() => {
-        this.queued = null;
-        return this.startRun();
-      });
+      // Whether the earlier run resolved or rejected, clear `queued` so later calls aren't stuck on it.
+      this.queued = this.current
+        .catch(() => {})
+        .then(() => {
+          this.queued = null;
+          return this.startRun();
+        });
       return this.queued;
     }
     return this.startRun();
@@ -91,6 +99,7 @@ export class SyncEngine {
         if (db !== lastDb) {
           lastDb = db;
           this.failures = 0;
+          this.abandonRuns();
         }
         if (!db || expired) return;
         untracked(() => {
@@ -109,12 +118,18 @@ export class SyncEngine {
    */
   stop(): void {
     this.stopped = true;
-    this.generation++;
+    this.abandonRuns();
     this.failures = 0;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.detach?.();
     this.detach = null;
+  }
+
+  /** Makes every run in flight give up quietly; it must not touch state the next login owns. */
+  private abandonRuns(): void {
+    this.generation++;
+    this.running.set(false);
   }
 
   private resume(): void {
@@ -143,7 +158,7 @@ export class SyncEngine {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.runNow();
+      this.trigger();
     }, delayMs);
   }
 
@@ -160,49 +175,57 @@ export class SyncEngine {
     if (!this.auth.sessionExpired()) this.auth.refreshExpiry();
     const db = this.dbs.db();
     if (this.stopped || this.auth.sessionExpired() || !this.network.online() || !db) return;
-    const generation = this.generation;
+    // The run belongs to this login only: its generation, and the user whose token must still be stored.
+    const scope: RunScope = { generation: this.generation, userId: this.auth.user()?.id ?? null };
     if (typeof navigator !== 'undefined' && navigator.locks) {
-      await navigator.locks.request(LOCK_NAME, () => this.run(db, generation));
+      await navigator.locks.request(LOCK_NAME, () => this.run(db, scope));
     } else {
-      await this.run(db, generation);
+      await this.run(db, scope);
     }
   }
 
-  private checkLive(generation: number): void {
-    if (generation !== this.generation) throw new RunAbandoned();
+  /**
+   * Throws unless this run's login is still the current one: no stop() or user change since it began, and
+   * the token in localStorage (which another tab can replace) is still this user's.
+   */
+  private checkLive(scope: RunScope): void {
+    if (scope.generation !== this.generation || scope.userId === null || this.auth.tokenUserId() !== scope.userId) {
+      throw new RunAbandoned();
+    }
   }
 
-  private async run(db: AppDb, generation: number): Promise<void> {
-    this.checkLive(generation);
-    this.running.set(true);
+  private async run(db: AppDb, scope: RunScope): Promise<void> {
     try {
-      const rejection = await this.push(db, generation);
-      await this.pull(db, generation);
-      this.checkLive(generation);
+      this.checkLive(scope);
+      this.running.set(true);
+      const rejection = await this.push(db, scope);
+      await this.pull(db, scope);
+      this.checkLive(scope);
       await db.transaction('rw', db.meta, async () => {
         await db.meta.put({ key: 'lastSyncAt', value: new Date().toISOString() });
         if (rejection === null) await db.meta.delete('lastError');
       });
       this.failures = 0;
     } catch (err) {
-      await this.fail(db, err, generation);
+      await this.fail(db, err, scope);
     } finally {
-      this.running.set(false);
+      if (scope.generation === this.generation) this.running.set(false);
     }
   }
 
   /** Sends the outbox in order; returns the last rejection message, if any. */
-  private async push(db: AppDb, generation: number): Promise<string | null> {
+  private async push(db: AppDb, scope: RunScope): Promise<string | null> {
     let rejection: string | null = null;
     for (;;) {
       const batch = await db.outbox.orderBy('localSeq').limit(PUSH_BATCH).toArray();
       if (batch.length === 0) return rejection;
+      this.checkLive(scope);
       const res = await firstValueFrom(
         this.http.post<PushResponse>('/api/sync/push', {
           mutations: batch.map(({ mutationId, table, op, record }) => ({ mutationId, table, op, record })),
         }),
       );
-      this.checkLive(generation);
+      this.checkLive(scope);
       const results = new Map(res.results.map(r => [r.mutationId, r]));
       const done: number[] = [];
       const rejected: OutboxEntry[] = [];
@@ -234,14 +257,15 @@ export class SyncEngine {
     }
   }
 
-  private async pull(db: AppDb, generation: number): Promise<void> {
+  private async pull(db: AppDb, scope: RunScope): Promise<void> {
     let cursor = ((await db.meta.get('cursor'))?.value as number | undefined) ?? 0;
     let hasMore = true;
     while (hasMore) {
+      this.checkLive(scope);
       const page = await firstValueFrom(
         this.http.get<PullResponse>('/api/sync/pull', { params: { since: cursor } }),
       );
-      this.checkLive(generation);
+      this.checkLive(scope);
       // The outbox check and the write share a transaction with SyncStore's writes, so a local edit can't slip between them.
       await db.transaction('rw', [...syncedTables(db), db.outbox, db.meta], async () => {
         for (const table of SYNCED_TABLES) {
@@ -258,8 +282,14 @@ export class SyncEngine {
     }
   }
 
-  private async fail(db: AppDb, err: unknown, generation: number): Promise<void> {
-    if (generation !== this.generation) return;
+  private async fail(db: AppDb, err: unknown, scope: RunScope): Promise<void> {
+    // An abandoned run changes nothing: no 401 handling, no error record, no backoff.
+    if (err instanceof RunAbandoned) return;
+    try {
+      this.checkLive(scope);
+    } catch {
+      return;
+    }
     if (err instanceof HttpErrorResponse && err.status === 401) {
       this.auth.markSessionExpired();
       return;

@@ -1,11 +1,12 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import Dexie from 'dexie';
 
 import { fakeToken } from '../../testing/tokens';
+import { authInterceptor } from '../services/auth.interceptor';
 import { AuthService } from '../services/auth.service';
 import { DbService } from './db.service';
 import { SyncEngine } from './sync-engine';
@@ -29,7 +30,7 @@ describe('SyncEngine triggers', () => {
   const onRejection = (event: PromiseRejectionEvent) => rejections.push(event.reason);
 
   function storeLogin(userId: string, expOffset = 3600) {
-    localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + expOffset));
+    localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + expOffset, { userId }));
     localStorage.setItem('user', JSON.stringify({ id: userId, email: `${userId}@b.co`, username: userId }));
   }
 
@@ -43,7 +44,7 @@ describe('SyncEngine triggers', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(),
+        provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
         provideRouter([
           { path: 'games', component: Blank },
@@ -148,7 +149,7 @@ describe('SyncEngine triggers', () => {
     auth.login({ email: 'A@b.co', password: 'hunter22' });
     http
       .expectOne('/api/auth/login')
-      .flush({ token: fakeToken(Math.floor(Date.now() / 1000) + 3600), user: { id: 'A', email: 'A@b.co', username: 'A' } });
+      .flush({ token: fakeToken(Math.floor(Date.now() / 1000) + 3600, { userId: 'A' }), user: { id: 'A', email: 'A@b.co', username: 'A' } });
     await expectRun();
   });
 
@@ -246,4 +247,141 @@ describe('SyncEngine triggers', () => {
     await expectNoRun();
     expect(rejections).toEqual([]);
   });
+
+  async function nextPush(): Promise<TestRequest> {
+    for (let i = 0; i < 100; i++) {
+      const [found] = http.match(r => r.url === PUSH);
+      if (found) return found;
+      await tick();
+    }
+    throw new Error('no push');
+  }
+
+  function switchTo(userId: string): string {
+    const token = fakeToken(Math.floor(Date.now() / 1000) + 7200, { userId });
+    localStorage.setItem('token', token);
+    return token;
+  }
+
+  it('does not abandon the engine when a run waiting for the lock is cut off by logout', async () => {
+    let grant: () => void = () => {};
+    let held = false;
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: async (_name: string, cb: () => Promise<void>) => {
+          if (held) await new Promise<void>(resolve => (grant = resolve));
+          return cb();
+        },
+      },
+    });
+    try {
+      engine.start();
+      await expectRun();
+      held = true;
+      window.dispatchEvent(new Event('online'));
+      const waiting = engine.runNow();
+      await tick();
+      engine.stop();
+      await TestBed.inject(DbService).deleteCurrent();
+      auth.logout();
+      await tick();
+      storeLogin('B');
+      auth.user.set({ id: 'B', email: 'B@b.co', username: 'B' });
+      await tick();
+      held = false;
+      grant();
+      await waiting;
+      await tick();
+      await expectRun();
+      window.dispatchEvent(new Event('online'));
+      await expectRun();
+      expect(rejections).toEqual([]);
+    } finally {
+      Reflect.deleteProperty(navigator, 'locks');
+    }
+  });
+
+  it('a 401 for the abandoned user does not expire the user switched to', async () => {
+    const store = TestBed.inject(SyncStore);
+    engine.start();
+    await expectRun();
+    await store.upsert('placeholder_games', { id: 'p1', name: 'One', matchedBggId: null });
+    void engine.runNow();
+    const push = await nextPush();
+    switchTo('B');
+    auth.user.set({ id: 'B', email: 'B@b.co', username: 'B' });
+    await tick();
+    push.flush('no', { status: 401, statusText: 'Unauthorized' });
+    await tick();
+    await tick();
+    expect(auth.sessionExpired()).toBe(false);
+    await expectRun();
+  });
+
+  it('does not push the old user\'s changes when another tab replaced the token', async () => {
+    await expectStartedWithPending();
+    const bToken = switchTo('B');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await expectNoPushWith(bToken);
+    expect(await TestBed.inject(DbService).current().outbox.count()).toBe(1);
+  });
+
+  it('does not sync for the wrong user in the window between the token and user writes', async () => {
+    await expectStartedWithPending();
+    const bToken = switchTo('B');
+    // New token, old user: the other tab has not written 'user' yet.
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token' }));
+    await tick();
+    await expectNoPushWith(bToken);
+    expect(await TestBed.inject(DbService).current().outbox.count()).toBe(1);
+  });
+
+  it('after another tab logs in as B, this tab syncs as B in B\'s database', async () => {
+    await expectStartedWithPending();
+    switchTo('B');
+    localStorage.setItem('user', JSON.stringify({ id: 'B', email: 'B@b.co', username: 'B' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'user' }));
+    await tick();
+    expect(auth.user()?.id).toBe('B');
+    await expectRun();
+    expect(await Dexie.exists('bg-tracker-A')).toBe(true);
+  });
+
+  it('does not send batch two with the new token when the first response lands after the switch', async () => {
+    const store = TestBed.inject(SyncStore);
+    engine.start();
+    await expectRun();
+    for (let i = 0; i < 101; i++) await store.upsert('placeholder_games', { id: `p${i}`, name: 'A', matchedBggId: null });
+    void engine.runNow();
+    const push = await nextPush();
+    const bToken = switchTo('B');
+    auth.user.set({ id: 'B', email: 'B@b.co', username: 'B' });
+    push.flush({
+      results: push.request.body.mutations.map((m: { mutationId: string }) => ({ mutationId: m.mutationId, status: 'ok' })),
+    });
+    for (let i = 0; i < 20; i++) {
+      await new Promise(resolve => realSetTimeout(resolve, 0));
+      for (const p of http.match(r => r.url === PUSH)) {
+        expect(p.request.headers.get('Authorization')).not.toBe(`Bearer ${bToken}`);
+      }
+    }
+    // The old user's outbox keeps the changes it never got an answer for.
+    expect(await Dexie.exists('bg-tracker-A')).toBe(true);
+  });
+
+  async function expectStartedWithPending(): Promise<void> {
+    engine.start();
+    await expectRun();
+    await TestBed.inject(SyncStore).upsert('placeholder_games', { id: 'p1', name: 'A secret', matchedBggId: null });
+  }
+
+  async function expectNoPushWith(token: string): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+      for (const p of http.match(r => r.url === PUSH)) {
+        expect(p.request.headers.get('Authorization')).not.toBe(`Bearer ${token}`);
+      }
+      await tick();
+    }
+  }
 });
