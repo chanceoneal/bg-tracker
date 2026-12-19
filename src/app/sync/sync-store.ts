@@ -1,4 +1,4 @@
-import { InjectionToken, Injectable, inject } from '@angular/core';
+import { InjectionToken, Injectable, Injector, inject } from '@angular/core';
 
 import { DEVICE_FIELDS, OutboxEntry, SyncedTableName } from './app-db';
 import { DbService } from './db.service';
@@ -15,7 +15,7 @@ const WRITE_SYNC_DELAY_MS = 2000;
 @Injectable({ providedIn: 'root' })
 export class SyncStore {
   private readonly dbs = inject(DbService);
-  private readonly scheduler = inject(SYNC_SCHEDULER);
+  private readonly injector = inject(Injector);
 
   /** Number of changes waiting in the outbox. */
   readonly pending = liveSignal(db => db.outbox.count(), 0);
@@ -39,7 +39,7 @@ export class SyncStore {
       await db.table(table).put(stamped);
       await db.outbox.add(entry);
     });
-    this.scheduler.schedule(WRITE_SYNC_DELAY_MS);
+    this.scheduleSync();
   }
 
   async remove(table: SyncedTableName, id: string): Promise<void> {
@@ -56,10 +56,15 @@ export class SyncStore {
       await db.table(table).delete(id);
       await db.outbox.add(entry);
     });
-    this.scheduler.schedule(WRITE_SYNC_DELAY_MS);
+    this.scheduleSync();
   }
 
   pendingCount(): Promise<number> {
     return this.dbs.current().outbox.count();
+  }
+
+  /** Looks the scheduler up on use: it is SyncEngine, which injects this class. */
+  private scheduleSync(): void {
+    this.injector.get(SYNC_SCHEDULER).schedule(WRITE_SYNC_DELAY_MS);
   }
 }

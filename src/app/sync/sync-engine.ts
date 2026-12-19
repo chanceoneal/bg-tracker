@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from '../services/auth.service';
-import { AppDb, DEVICE_FIELDS, SyncedTableName } from './app-db';
+import { AppDb, DEVICE_FIELDS, OutboxEntry, SyncedTableName } from './app-db';
 import { DbService } from './db.service';
 import { liveSignal } from './live-signal';
 import { NetworkService } from './network.service';
@@ -124,16 +124,28 @@ export class SyncEngine {
       );
       const results = new Map(res.results.map(r => [r.mutationId, r]));
       const done: number[] = [];
+      const rejected: OutboxEntry[] = [];
       let batchRejection: string | null = null;
       for (const entry of batch) {
         const result = results.get(entry.mutationId);
         if (!result) continue;
         done.push(entry.localSeq!);
-        if (result.status === 'rejected') batchRejection = `${entry.table} change rejected: ${result.reason}`;
+        if (result.status === 'rejected') {
+          rejected.push(entry);
+          batchRejection = `${entry.table} change rejected: ${result.reason}`;
+        }
       }
-      await db.transaction('rw', db.outbox, db.meta, async () => {
+      await db.transaction('rw', [...syncedTables(db), db.outbox, db.meta], async () => {
         await db.outbox.bulkDelete(done);
-        if (batchRejection !== null) await db.meta.put({ key: 'lastError', value: batchRejection });
+        if (batchRejection === null) return;
+        for (const { table, recordId } of rejected) {
+          if (!(await hasPendingChange(db, table, recordId))) await db.table(table).delete(recordId);
+        }
+        await db.meta.bulkPut([
+          { key: 'lastError', value: batchRejection },
+          // The cursor may be past the server's version of these records, so pull everything again.
+          { key: 'cursor', value: 0 },
+        ]);
       });
       rejection = batchRejection ?? rejection;
       // Without this, entries the server didn't answer for would be sent again forever in this run.
@@ -148,13 +160,11 @@ export class SyncEngine {
       const page = await firstValueFrom(
         this.http.get<PullResponse>('/api/sync/pull', { params: { since: cursor } }),
       );
-      const tables = SYNCED_TABLES.map(name => db.table(name));
       // The outbox check and the write share a transaction with SyncStore's writes, so a local edit can't slip between them.
-      await db.transaction('rw', [...tables, db.outbox, db.meta], async () => {
+      await db.transaction('rw', [...syncedTables(db), db.outbox, db.meta], async () => {
         for (const table of SYNCED_TABLES) {
           for (const record of page.changes[table] ?? []) {
-            const waiting = await db.outbox.where('[table+recordId]').equals([table, record.id]).count();
-            if (waiting > 0) continue;
+            if (await hasPendingChange(db, table, record.id)) continue;
             if (record.deleted) await db.table(table).delete(record.id);
             else await db.table(table).put(toLocal(table, record));
           }
@@ -186,6 +196,14 @@ export class SyncEngine {
     const value = this.meta().find(entry => entry.key === key)?.value;
     return typeof value === 'string' ? value : null;
   }
+}
+
+function syncedTables(db: AppDb) {
+  return SYNCED_TABLES.map(name => db.table(name));
+}
+
+async function hasPendingChange(db: AppDb, table: SyncedTableName, recordId: string): Promise<boolean> {
+  return (await db.outbox.where('[table+recordId]').equals([table, recordId]).count()) > 0;
 }
 
 /** Keeps the fields the device stores; drops server bookkeeping (userId, updatedSeq, deleted). */

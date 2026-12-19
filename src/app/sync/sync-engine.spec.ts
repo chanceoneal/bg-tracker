@@ -376,4 +376,102 @@ describe('SyncEngine', () => {
     http.expectNone(PULL);
     http.verify();
   });
+
+  const rejectAll = (req: TestRequest) =>
+    req.flush({
+      results: req.request.body.mutations.map((m: { mutationId: string }) => ({
+        mutationId: m.mutationId,
+        status: 'rejected',
+        reason: 'Nope',
+      })),
+    });
+
+  it("restores the server's version after a rejected edit, even when the cursor is past it", async () => {
+    const db = dbs.current();
+    await db.meta.put({ key: 'cursor', value: 9 });
+    await store.upsert('placeholder_games', placeholder('p1', 'Rejected edit'));
+
+    const run = engine.runNow();
+    rejectAll(await nextRequest(PUSH));
+    const pull = await nextRequest(PULL);
+    expect(pull.request.params.get('since')).toBe('0');
+    pull.flush({ changes: { placeholder_games: [serverRecord('p1', 'Server name')] }, cursor: 9, hasMore: false });
+    await run;
+
+    expect((await db.placeholder_games.get('p1'))?.name).toBe('Server name');
+    expect((await db.meta.get('cursor'))?.value).toBe(9);
+    expect((await db.meta.get('lastError'))?.value).toBe('placeholder_games change rejected: Nope');
+  });
+
+  it('removes a rejected new record from the device', async () => {
+    const db = dbs.current();
+    await store.upsert('placeholder_games', placeholder('p1', 'Never accepted'));
+
+    const run = engine.runNow();
+    rejectAll(await nextRequest(PUSH));
+    (await nextRequest(PULL)).flush(emptyPage(9));
+    await run;
+
+    expect(await db.placeholder_games.get('p1')).toBeUndefined();
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it('keeps the local value of a rejected record that has a later pending edit', async () => {
+    const db = dbs.current();
+    await store.upsert('placeholder_games', placeholder('p1', 'Rejected edit'));
+
+    const run = engine.runNow();
+    const push = await nextRequest(PUSH);
+    // The user edits p1 again while the first edit is being pushed.
+    await store.upsert('placeholder_games', placeholder('p1', 'Later edit'));
+    rejectAll(push);
+    const laterPush = await nextRequest(PUSH);
+    expect((await db.placeholder_games.get('p1'))?.name).toBe('Later edit');
+    laterPush.error(new ProgressEvent('error'));
+    await run;
+
+    expect((await db.placeholder_games.get('p1'))?.name).toBe('Later edit');
+    expect(await db.outbox.count()).toBe(1);
+    expect((await db.meta.get('cursor'))?.value).toBe(0);
+  });
+
+  describe('with Web Locks', () => {
+    const names: string[] = [];
+
+    beforeEach(() => {
+      names.length = 0;
+      let tail: Promise<unknown> = Promise.resolve();
+      const request = (name: string, callback: () => Promise<unknown>) => {
+        names.push(name);
+        const result = tail.then(callback);
+        tail = result.catch(() => {});
+        return result;
+      };
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'locks');
+    });
+
+    it('sends nothing until the bg-tracker-sync lock is granted', async () => {
+      await store.upsert('placeholder_games', placeholder('p1', 'One'));
+      let release!: () => void;
+      const otherTab = navigator.locks.request('bg-tracker-sync', () => new Promise<void>(resolve => (release = resolve)));
+      names.length = 0;
+
+      const run = engine.runNow();
+      await settle();
+      expect(names).toEqual(['bg-tracker-sync']);
+      http.expectNone(PUSH);
+      http.expectNone(PULL);
+
+      release();
+      await otherTab;
+      allOk(await nextRequest(PUSH));
+      (await nextRequest(PULL)).flush(emptyPage());
+      await run;
+      expect(await dbs.current().outbox.count()).toBe(0);
+    });
+  });
 });

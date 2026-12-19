@@ -63,4 +63,21 @@ describe('authInterceptor', () => {
     httpTesting.expectOne('/api/auth/login').flush({ error: 'bad' }, { status: 401, statusText: 'Unauthorized' });
     expect(auth.sessionExpired()).toBe(false);
   });
+
+  it('sends every API call, including login and register, past the service worker', () => {
+    const urls = ['/api/games', '/api/sync/push', '/api/auth/login', '/api/auth/register'];
+    for (const url of urls) {
+      http.post(url, {}).subscribe();
+      const req = httpTesting.expectOne(url);
+      expect(req.request.headers.get('ngsw-bypass')).toBe('true');
+      req.flush({});
+    }
+  });
+
+  it('leaves non-API calls to the service worker', () => {
+    http.get('/img/bgg/x.jpg').subscribe();
+    const req = httpTesting.expectOne('/img/bgg/x.jpg');
+    expect(req.request.headers.has('ngsw-bypass')).toBe(false);
+    req.flush('');
+  });
 });
