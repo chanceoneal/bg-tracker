@@ -40,6 +40,7 @@ describe('Placeholders', () => {
   afterEach(async () => {
     dbs.db()?.close();
     await Dexie.delete('bg-tracker-A');
+    await Dexie.delete('bg-tracker-B');
   });
 
   it('creates, renames, matches and removes placeholders through the sync store', async () => {
@@ -93,5 +94,28 @@ describe('Placeholders', () => {
       TestBed.tick();
       expect(found()?.name).toBe('Renamed');
     });
+  });
+
+  it('writes nothing when the user changes between reading and saving', async () => {
+    const id = await placeholders.create('Homebrew');
+    const auth = TestBed.inject(AuthService);
+    const http = TestBed.inject(HttpTestingController);
+    const dbA = dbs.current();
+    const table = dbA.placeholder_games;
+    const realGet = table.get.bind(table) as (key: string) => Promise<unknown>;
+    vi.spyOn(table, 'get').mockImplementation((async (key: string) => {
+      const found = await realGet(key);
+      auth.logout();
+      TestBed.tick();
+      auth.login({ email: 'B@b.co', password: 'hunter22' });
+      http.expectOne('/api/auth/login').flush({ token: 't2', user: { id: 'B', email: 'B@b.co', username: 'B' } });
+      TestBed.tick();
+      return found;
+    }) as never);
+    await expect(placeholders.rename(id, 'Stolen')).rejects.toThrow();
+    const dbB = dbs.current();
+    expect(dbB.name).toBe('bg-tracker-B');
+    expect(await dbB.placeholder_games.count()).toBe(0);
+    expect(await dbB.outbox.count()).toBe(0);
   });
 });

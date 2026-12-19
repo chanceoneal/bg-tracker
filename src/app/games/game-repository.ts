@@ -1,6 +1,6 @@
 import { Injectable, Injector, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
 
-import { CachedGame } from '../sync/app-db';
+import { AppDb, CachedGame } from '../sync/app-db';
 import { DbService } from '../sync/db.service';
 import { liveSignal } from '../sync/live-signal';
 import { NetworkService } from '../sync/network.service';
@@ -35,9 +35,9 @@ export class GameRepository {
       async db => (await db.games.get(bggId)) ?? null,
       undefined,
     );
-    // True once a fetch for the current connection failed; reset when the connection drops.
-    const failed = signal(false);
-    let inFlight = false;
+    // The database a fetch failed for (or couldn't store into); reset when the connection drops.
+    const failedDb = signal<AppDb | null>(null);
+    let inFlightDb: AppDb | null = null;
 
     effect(() => {
       const copy = local();
@@ -45,21 +45,23 @@ export class GameRepository {
       const db = this.dbs.db();
       untracked(() => {
         if (!online) {
-          failed.set(false);
+          failedDb.set(null);
           return;
         }
-        if (copy === undefined || !db || inFlight) return;
+        if (copy === undefined || !db || inFlightDb === db) return;
         if (copy && Date.now() - copy.cachedAt < DAY_MS) return;
-        inFlight = true;
+        inFlightDb = db;
         void this.api
           .get(bggId)
-          .then(game => this.save(db, [game]))
+          .then(async game => {
+            if (!(await this.save(db, [game])) && this.dbs.db() === db) failedDb.set(db);
+          })
           .catch(() => {
             // A stale copy stays as it is; with none, the value becomes null.
-            if (this.dbs.db() === db) failed.set(true);
+            if (this.dbs.db() === db) failedDb.set(db);
           })
           .finally(() => {
-            inFlight = false;
+            if (inFlightDb === db) inFlightDb = null;
           });
       });
     });
@@ -67,7 +69,7 @@ export class GameRepository {
     return computed(() => {
       const copy = local();
       if (copy !== null) return copy;
-      return !this.network.online() || failed() ? null : undefined;
+      return !this.network.online() || failedDb() === this.dbs.db() ? null : undefined;
     });
   }
 
@@ -108,14 +110,18 @@ export class GameRepository {
     });
   }
 
-  /** Writes only if the database is still the current one; a closed or deleted one is skipped. */
-  private async save(db: ReturnType<DbService['db']>, games: Game[]): Promise<void> {
-    if (!db || this.dbs.db() !== db || games.length === 0) return;
+  /**
+   * Writes only if the database is still the current one. Returns false when the write failed
+   * (quota, closed or deleted database); callers decide whether that matters.
+   */
+  private async save(db: AppDb | null, games: Game[]): Promise<boolean> {
+    if (!db || this.dbs.db() !== db) return false;
     const cachedAt = Date.now();
     try {
       await db.games.bulkPut(games.map(g => ({ ...g, cachedAt })));
+      return true;
     } catch {
-      // The database was closed or deleted while the request was out.
+      return false;
     }
   }
 }

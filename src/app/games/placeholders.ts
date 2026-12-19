@@ -40,8 +40,11 @@ export class Placeholders {
 
   /** Starts from the local record, so a rename never drops the match and the other way round. */
   private async change(id: string, fields: Partial<PlaceholderGame>): Promise<void> {
-    const current = await this.dbs.current().placeholder_games.get(id);
+    const db = this.dbs.current();
+    const current = await db.placeholder_games.get(id);
     if (!current) throw new Error(`Placeholder ${id} not found`);
+    // upsert reads the current database synchronously when called, so this check leaves no gap.
+    if (this.dbs.db() !== db) throw new Error('The user changed while saving');
     await this.store.upsert('placeholder_games', { ...current, ...fields });
   }
 }

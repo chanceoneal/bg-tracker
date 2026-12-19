@@ -75,6 +75,7 @@ describe('GameRepository', () => {
   afterEach(async () => {
     dbs.db()?.close();
     await Dexie.delete('bg-tracker-A');
+    await Dexie.delete('bg-tracker-B');
   });
 
   const settle = async (check: () => void) =>
@@ -178,6 +179,40 @@ describe('GameRepository', () => {
     online.set(true);
     await settle(() => http.expectOne('/api/games/10').flush({ game: makeGame(10, 'Late') }));
     await settle(() => expect(game()?.name).toBe('Late'));
+  });
+
+  it('returns null when a fetched game cannot be stored', async () => {
+    vi.spyOn(dbs.current().games, 'bulkPut').mockRejectedValue(new Error('quota'));
+    const game = inContext(() => repo.game(11));
+    await settle(() => http.expectOne('/api/games/11').flush({ game: makeGame(11, 'Unstorable') }));
+    await settle(() => expect(game()).toBeNull());
+  });
+
+  it('still returns search results when they cannot be stored', async () => {
+    vi.spyOn(dbs.current().games, 'bulkPut').mockRejectedValue(new Error('quota'));
+    const pending = repo.search('cat');
+    http.expectOne(r => r.url === '/api/games/search').flush({ base: [makeGame(1, 'Catan')], expansions: [] });
+    expect((await pending).base).toHaveLength(1);
+  });
+
+  it('fetches for the new user when the user switches mid-request', async () => {
+    const game = inContext(() => repo.game(12));
+    let first!: ReturnType<HttpTestingController['expectOne']>;
+    await settle(() => (first = http.expectOne('/api/games/12')));
+    const auth = TestBed.inject(AuthService);
+    auth.logout();
+    TestBed.tick();
+    auth.login({ email: 'B@b.co', password: 'hunter22' });
+    http.expectOne('/api/auth/login').flush({ token: 't2', user: { id: 'B', email: 'B@b.co', username: 'B' } });
+    TestBed.tick();
+    let second!: ReturnType<HttpTestingController['expectOne']>;
+    await settle(() => (second = http.expectOne('/api/games/12')));
+    second.flush({ game: makeGame(12, 'For B') });
+    await settle(() => expect(game()?.name).toBe('For B'));
+    first.flush({ game: makeGame(12, 'For A') });
+    await new Promise(r => setTimeout(r, 20));
+    TestBed.tick();
+    expect(game()?.name).toBe('For B');
   });
 
   it('records views, newest viewedAt per game', async () => {
