@@ -1,4 +1,11 @@
-import { Component, Injector, runInInjectionContext, signal } from '@angular/core';
+import {
+  Component,
+  EnvironmentInjector,
+  Injector,
+  createEnvironmentInjector,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -190,6 +197,72 @@ describe('GameRepository', () => {
     expect(game()).toBeUndefined();
     await settle(() => http.expectOne('/api/games/13').flush({ game: makeGame(13, 'Second try') }));
     await settle(() => expect(game()?.name).toBe('Second try'));
+  });
+
+  describe('when a fetch gets no answer', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+    afterEach(() => vi.useRealTimers());
+
+    const request = async (id: number) => {
+      let req!: ReturnType<HttpTestingController['expectOne']>;
+      await settle(() => (req = http.expectOne(`/api/games/${id}`)));
+      return req;
+    };
+
+    it('counts as failed after 15 seconds, and still uses a late answer', async () => {
+      const game = inContext(() => repo.game(14));
+      const req = await request(14);
+      await vi.advanceTimersByTimeAsync(14_900);
+      expect(game()).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(game()).toBeNull();
+      req.flush({ game: makeGame(14, 'Late') });
+      await settle(() => expect(game()?.name).toBe('Late'));
+    });
+
+    it('can be retried, and the first request failing later does not end the second', async () => {
+      const game = inContext(() => repo.game(15));
+      const first = await request(15);
+      await vi.advanceTimersByTimeAsync(15_000);
+      game.retry();
+      const second = await request(15);
+      first.flush('x', { status: 504, statusText: 'x' });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(game()).toBeUndefined();
+      second.flush({ game: makeGame(15, 'Second') });
+      await settle(() => expect(game()?.name).toBe('Second'));
+    });
+
+    it('keeps showing a stale copy until the late answer', async () => {
+      await dbs.current().games.put({ ...makeGame(16, 'Stale'), cachedAt: Date.now() - 2 * DAY });
+      const game = inContext(() => repo.game(16));
+      const req = await request(16);
+      await vi.advanceTimersByTimeAsync(20_000);
+      TestBed.tick();
+      expect(game()?.name).toBe('Stale');
+      req.flush({ game: makeGame(16, 'Fresh') });
+      await settle(() => expect(game()?.name).toBe('Fresh'));
+    });
+
+    it('fetches at once after a reconnect, without waiting for the old request', async () => {
+      const game = inContext(() => repo.game(17));
+      await request(17);
+      online.set(false);
+      await settle(() => expect(game()).toBeNull());
+      online.set(true);
+      (await request(17)).flush({ game: makeGame(17, 'Reconnected') });
+      await settle(() => expect(game()?.name).toBe('Reconnected'));
+    });
+
+    it('saves a late answer after the page is gone', async () => {
+      const page = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+      runInInjectionContext(page, () => repo.game(18));
+      const req = await request(18);
+      page.destroy();
+      await vi.advanceTimersByTimeAsync(20_000);
+      req.flush({ game: makeGame(18, 'Saved') });
+      await vi.waitFor(async () => expect((await dbs.current().games.get(18))?.name).toBe('Saved'));
+    });
   });
 
   it('returns null when a fetched game cannot be stored', async () => {

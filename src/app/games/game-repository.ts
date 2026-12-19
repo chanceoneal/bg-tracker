@@ -1,4 +1,4 @@
-import { Injectable, Injector, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, Injector, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import { AppDb, CachedGame } from '../sync/app-db';
 import { DbService } from '../sync/db.service';
@@ -8,6 +8,8 @@ import { Game, SeenItem } from './game.types';
 import { GamesApi, SearchResult } from './games-api';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** A request without an answer for this long counts as failed. */
+const ANSWER_MS = 15_000;
 const SEEN_LIMIT = 10;
 const MIN_QUERY = 2;
 
@@ -42,6 +44,14 @@ export class GameRepository {
     const failedDb = signal<AppDb | null>(null);
     const retries = signal(0);
     let inFlightDb: AppDb | null = null;
+    let run = 0;
+    let answerTimer: ReturnType<typeof setTimeout> | undefined;
+    // Ends the wait for the latest request. An answer that still comes later is saved, and shown.
+    const stopWaiting = () => {
+      run++;
+      inFlightDb = null;
+      clearTimeout(answerTimer);
+    };
 
     effect(() => {
       const copy = local();
@@ -51,25 +61,35 @@ export class GameRepository {
       untracked(() => {
         if (!online) {
           failedDb.set(null);
+          stopWaiting();
           return;
         }
         if (copy === undefined || !db || inFlightDb === db) return;
         if (copy && Date.now() - copy.cachedAt < DAY_MS) return;
+        stopWaiting();
         inFlightDb = db;
+        const current = run;
+        // A stale copy stays as it is; with none, the value becomes null.
+        const fail = () => {
+          if (current !== run) return;
+          stopWaiting();
+          failedDb.set(db);
+        };
+        answerTimer = setTimeout(fail, ANSWER_MS);
         void this.api
           .get(bggId)
-          .then(async game => {
-            if (!(await this.save(db, [game])) && this.dbs.db() === db) failedDb.set(db);
-          })
-          .catch(() => {
-            // A stale copy stays as it is; with none, the value becomes null.
-            if (this.dbs.db() === db) failedDb.set(db);
-          })
-          .finally(() => {
-            if (inFlightDb === db) inFlightDb = null;
-          });
+          .then(game => this.save(db, [game]))
+          .then(
+            saved => {
+              if (!saved) fail();
+              else if (current === run) stopWaiting();
+            },
+            fail,
+          );
       });
     });
+
+    inject(DestroyRef).onDestroy(stopWaiting);
 
     const game = computed(() => {
       const copy = local();

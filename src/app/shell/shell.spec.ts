@@ -170,6 +170,20 @@ describe('ShellComponent', () => {
       await back('/games');
     });
 
+    it('keeps its place in the history across a reload', async () => {
+      const location = TestBed.inject(Location);
+      const router = TestBed.inject(Router);
+      // What the app left behind before the reload.
+      location.replaceState('/games?q=casc', '', { navigationId: 4, depth: 0 });
+      location.go('/games/1', '', { navigationId: 5, depth: 1 });
+      const harness = await RouterTestingHarness.create();
+      router.initialNavigation();
+      await vi.waitFor(() => expect(router.url).toBe('/games/1'));
+      await harness.fixture.whenStable();
+      harness.fixture.nativeElement.querySelector('header button[aria-label="Back"]').click();
+      await vi.waitFor(() => expect(router.url).toBe('/games?q=casc'));
+    });
+
     it('does not count a page that replaced the first one', async () => {
       const { go, back } = await open('/games');
       await go('/games/1', true);

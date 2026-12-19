@@ -26,7 +26,9 @@ describe('game facts', () => {
 
   it('formats the time from whatever is known', () => {
     expect(formatTime(45, 45, 45)).toBe('45 min');
-    expect(formatTime(30, null, 60)).toBe('30 min');
+    expect(formatTime(30, null, 60)).toBe('60 min');
+    expect(formatTime(null, 60, 45)).toBe('45 min');
+    expect(formatTime(30, null, null)).toBe('30 min');
     expect(formatTime(null, 60, null)).toBe('60 min');
     expect(formatTime(null, null, 90)).toBe('90 min');
     expect(formatTime(null, null, null)).toBeNull();

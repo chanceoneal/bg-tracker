@@ -5,10 +5,10 @@ export function formatPlayers(min: number | null, max: number | null, best: numb
   return range === null ? `Best ${formatBest(best)}` : `${range} (best ${formatBest(best)})`;
 }
 
-/** `40–80 min`. The overall playing time stands in when neither limit is known. */
+/** `40–80 min`. The overall playing time stands in when a limit is missing. */
 export function formatTime(min: number | null, max: number | null, playing: number | null): string | null {
   if (min !== null && max !== null && min !== max) return `${min}–${max} min`;
-  const time = min ?? max ?? playing;
+  const time = min !== null && max !== null ? min : (playing ?? min ?? max);
   return time === null ? null : `${time} min`;
 }
 

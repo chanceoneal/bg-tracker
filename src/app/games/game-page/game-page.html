@@ -1,7 +1,7 @@
 @if (game(); as game) {
   <div class="nav:grid nav:grid-cols-2 nav:items-start nav:gap-7">
     <div
-      class="mb-2 grid h-[200px] place-items-center overflow-hidden rounded-[14px] nav:sticky nav:top-[74px] nav:mb-0 nav:h-[300px]
+      class="mb-2 grid h-[200px] place-items-center overflow-hidden rounded-[14px] nav:mb-0 nav:h-[300px]
              bg-white text-gray-400 dark:bg-gray-800 dark:text-gray-500">
       <!-- Tracked, so one game's picture never stays up while the next one's loads. -->
       @for (url of picture(); track url) {
