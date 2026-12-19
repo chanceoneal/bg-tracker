@@ -18,7 +18,10 @@ export type OutboxEntry = {
   record: { id: string } & Record<string, unknown>;
   attempts: number;
 };
-export type MetaEntry = { key: 'cursor' | 'lastSyncAt' | 'lastError'; value: unknown };
+/** A change the server refused, worded for the user. */
+export type Rejection = { mutationId: string; message: string };
+/** `rejections` holds the `Rejection`s the user hasn't seen yet; `lastError` is why the last run failed. */
+export type MetaEntry = { key: 'cursor' | 'lastSyncAt' | 'lastError' | 'rejections'; value: unknown };
 
 /** One IndexedDB database per user, so users on the same device never see each other's data. */
 export class AppDb extends Dexie {

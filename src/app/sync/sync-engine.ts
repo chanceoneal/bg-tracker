@@ -1,9 +1,9 @@
 import { Injectable, Injector, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { TimeoutError, firstValueFrom, timeout } from 'rxjs';
 
 import { AuthService } from '../services/auth.service';
-import { AppDb, DEVICE_FIELDS, OutboxEntry, SyncedTableName } from './app-db';
+import { AppDb, DEVICE_FIELDS, OutboxEntry, Rejection, SyncedTableName } from './app-db';
 import { DbService } from './db.service';
 import { liveSignal } from './live-signal';
 import { NetworkService } from './network.service';
@@ -18,6 +18,8 @@ type PullResponse = { changes: Record<string, SyncRecord[]>; cursor: number; has
 
 const LOCK_NAME = 'bg-tracker-sync';
 const PUSH_BATCH = 100;
+/** A request without an answer for this long counts as a lost connection; waiting on would hold the lock. */
+const ANSWER_MS = 30_000;
 const BACKOFF_MS = [5000, 15000, 60000, 300000];
 const SYNCED_TABLES = Object.keys(DEVICE_FIELDS) as SyncedTableName[];
 
@@ -59,14 +61,31 @@ export class SyncEngine {
   readonly pending: Signal<number> = this.store.pending;
   readonly lastSyncAt = computed(() => this.metaValue('lastSyncAt'));
   readonly lastError = computed(() => this.metaValue('lastError'));
+  /** Changes the server refused, kept until the user has seen them. */
+  readonly rejections = computed(() => readRejections(this.meta().find(entry => entry.key === 'rejections')?.value));
   readonly state = computed<SyncState>(() => {
     if (this.auth.sessionExpired()) return 'needs-login';
     if (!this.network.online()) return 'offline';
     if (this.running()) return 'syncing';
-    if (this.lastError()) return 'error';
+    if (this.lastError() || this.rejections().length > 0) return 'error';
     if (this.pending() > 0) return 'pending';
     return 'synced';
   });
+
+  /** Forgets rejections the user has seen; others, including ones that came in since, stay. */
+  async dismissRejections(mutationIds: string[]): Promise<void> {
+    const db = this.dbs.db();
+    if (!db) return;
+    try {
+      await db.transaction('rw', db.meta, async () => {
+        const stored = readRejections((await db.meta.get('rejections'))?.value);
+        await db.meta.put({ key: 'rejections', value: stored.filter(r => !mutationIds.includes(r.mutationId)) });
+      });
+    } catch (err) {
+      // They stay, and show again next time.
+      console.error('Dismissing rejected changes failed', err);
+    }
+  }
 
   /** Runs a sync now; while one is running, waits for it and then runs once more. */
   runNow(): Promise<void> {
@@ -198,12 +217,12 @@ export class SyncEngine {
     try {
       this.checkLive(scope);
       this.running.set(true);
-      const rejection = await this.push(db, scope);
+      await this.push(db, scope);
       await this.pull(db, scope);
       this.checkLive(scope);
       await db.transaction('rw', db.meta, async () => {
         await db.meta.put({ key: 'lastSyncAt', value: new Date().toISOString() });
-        if (rejection === null) await db.meta.delete('lastError');
+        await db.meta.delete('lastError');
       });
       this.failures = 0;
     } catch (err) {
@@ -213,45 +232,46 @@ export class SyncEngine {
     }
   }
 
-  /** Sends the outbox in order; returns the last rejection message, if any. */
-  private async push(db: AppDb, scope: RunScope): Promise<string | null> {
-    let rejection: string | null = null;
+  /** Sends the outbox in order. Refused changes are undone here and kept as `rejections`. */
+  private async push(db: AppDb, scope: RunScope): Promise<void> {
     for (;;) {
       const batch = await db.outbox.orderBy('localSeq').limit(PUSH_BATCH).toArray();
-      if (batch.length === 0) return rejection;
+      if (batch.length === 0) return;
       this.checkLive(scope);
       const res = await firstValueFrom(
-        this.http.post<PushResponse>('/api/sync/push', {
-          mutations: batch.map(({ mutationId, table, op, record }) => ({ mutationId, table, op, record })),
-        }),
+        this.http
+          .post<PushResponse>('/api/sync/push', {
+            mutations: batch.map(({ mutationId, table, op, record }) => ({ mutationId, table, op, record })),
+          })
+          .pipe(timeout(ANSWER_MS)),
       );
       this.checkLive(scope);
       const results = new Map(res.results.map(r => [r.mutationId, r]));
       const done: number[] = [];
-      const rejected: OutboxEntry[] = [];
-      let batchRejection: string | null = null;
+      const rejected: { entry: OutboxEntry; reason: string }[] = [];
       for (const entry of batch) {
         const result = results.get(entry.mutationId);
         if (!result) continue;
         done.push(entry.localSeq!);
-        if (result.status === 'rejected') {
-          rejected.push(entry);
-          batchRejection = `${entry.table} change rejected: ${result.reason}`;
-        }
+        if (result.status === 'rejected') rejected.push({ entry, reason: result.reason });
       }
       await db.transaction('rw', [...syncedTables(db), db.outbox, db.meta], async () => {
         await db.outbox.bulkDelete(done);
-        if (batchRejection === null) return;
-        for (const { table, recordId } of rejected) {
+        if (rejected.length === 0) return;
+        const rejections = readRejections((await db.meta.get('rejections'))?.value);
+        // All names first: the loop below removes the records.
+        for (const { entry, reason } of rejected) {
+          rejections.push({ mutationId: entry.mutationId, message: rejectionMessage(await changeName(db, entry), reason) });
+        }
+        for (const { table, recordId } of rejected.map(r => r.entry)) {
           if (!(await hasPendingChange(db, table, recordId))) await db.table(table).delete(recordId);
         }
         await db.meta.bulkPut([
-          { key: 'lastError', value: batchRejection },
+          { key: 'rejections', value: rejections },
           // The cursor may be past the server's version of these records, so pull everything again.
           { key: 'cursor', value: 0 },
         ]);
       });
-      rejection = batchRejection ?? rejection;
       // Without this, entries the server didn't answer for would be sent again forever in this run.
       if (done.length < batch.length) throw new Error('The server skipped some changes');
     }
@@ -263,7 +283,7 @@ export class SyncEngine {
     while (hasMore) {
       this.checkLive(scope);
       const page = await firstValueFrom(
-        this.http.get<PullResponse>('/api/sync/pull', { params: { since: cursor } }),
+        this.http.get<PullResponse>('/api/sync/pull', { params: { since: cursor } }).pipe(timeout(ANSWER_MS)),
       );
       this.checkLive(scope);
       // The outbox check and the write share a transaction with SyncStore's writes, so a local edit can't slip between them.
@@ -292,7 +312,7 @@ export class SyncEngine {
     }
     // The auth interceptor marks the session expired, and only if the refused token is still the stored one.
     if (err instanceof HttpErrorResponse && err.status === 401) return;
-    if (!(err instanceof HttpErrorResponse && err.status === 0)) {
+    if (!unreachable(err)) {
       try {
         await db.meta.put({ key: 'lastError', value: `Sync failed: ${describe(err)}` });
       } catch {
@@ -328,6 +348,29 @@ function toLocal(table: SyncedTableName, record: SyncRecord): Record<string, unk
   const local: Record<string, unknown> = {};
   for (const field of [...DEVICE_FIELDS[table], 'createdAt', 'updatedAt']) local[field] = record[field];
   return local;
+}
+
+/** No answer came: the connection is gone or too poor, which isn't a problem to report. */
+function unreachable(err: unknown): boolean {
+  return err instanceof TimeoutError || (err instanceof HttpErrorResponse && err.status === 0);
+}
+
+/** The stored value, or an empty list when it isn't one this version wrote. */
+function readRejections(value: unknown): Rejection[] {
+  return Array.isArray(value) ? value.filter(r => typeof r?.mutationId === 'string' && typeof r?.message === 'string') : [];
+}
+
+/** What the user calls the changed record; null when neither the change nor the record has a name. */
+async function changeName(db: AppDb, entry: OutboxEntry): Promise<string | null> {
+  const local = (await db.table(entry.table).get(entry.recordId)) as { name?: unknown } | undefined;
+  for (const name of [entry.record['name'], local?.name]) {
+    if (typeof name === 'string' && name.trim()) return name;
+  }
+  return null;
+}
+
+function rejectionMessage(name: string | null, reason: string): string {
+  return `${name === null ? 'A change' : `A change to "${name}"`} couldn't be saved: ${reason}`;
 }
 
 function describe(err: unknown): string {

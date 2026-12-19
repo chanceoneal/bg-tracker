@@ -4,6 +4,19 @@
 
 <div class="min-h-screen flex items-center justify-center bg-gray-100 dark:bg-gray-900 px-4 transition-colors duration-300">
   <div class="max-w-md w-full bg-white dark:bg-gray-800 rounded-lg shadow-md p-8">
+    @if (authenticated()) {
+      <a
+        routerLink="/games"
+        class="-ml-1 -mt-4 mb-2 inline-flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+      >
+        <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>Back to games
+      </a>
+    } @else if (deletionFailed()) {
+      <p role="alert" class="mb-6 p-3 text-sm text-red-700 dark:text-red-400 bg-red-100 dark:bg-red-900/30 rounded-md">
+        You're logged out, but your games and changes couldn't be deleted from this device. To remove them, clear this site's data in the browser's settings.
+      </p>
+    }
+
     <h1 class="text-2xl font-bold mb-6 text-center text-gray-800 dark:text-gray-100">Login to BG-Tracker</h1>
     
     <form (ngSubmit)="onSubmit()" #loginForm="ngForm" class="space-y-4">

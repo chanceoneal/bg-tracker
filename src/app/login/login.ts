@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { LogoutService } from '../sync/logout.service';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 
 @Component({
@@ -14,6 +15,10 @@ import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 })
 export class LoginComponent {
   private authService = inject(AuthService);
+
+  /** True with an expired login too: the app stays usable, so there is a way back to it. */
+  authenticated = this.authService.authenticated;
+  deletionFailed = inject(LogoutService).deletionFailed;
 
   email = '';
   password = '';

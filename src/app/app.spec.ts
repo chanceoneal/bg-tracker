@@ -31,10 +31,10 @@ describe('App', () => {
             clearError: () => {},
           },
         },
-        { provide: LogoutService, useValue: { logout: vi.fn() } },
+        { provide: LogoutService, useValue: { logout: vi.fn(), deletionFailed: signal(false) } },
         {
           provide: SyncEngine,
-          useValue: { state: signal('synced'), pending: signal(0), lastSyncAt: signal(null), lastError: signal(null) },
+          useValue: { state: signal('synced'), pending: signal(0), lastSyncAt: signal(null), lastError: signal(null), rejections: signal([]), dismissRejections: vi.fn() },
         },
       ],
     });

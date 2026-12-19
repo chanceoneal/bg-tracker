@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { Rejection } from '../sync/app-db';
 import { SyncEngine, SyncState } from '../sync/sync-engine';
 import { SyncStatusComponent, relativeTime } from './sync-status';
 
@@ -10,16 +11,20 @@ describe('SyncStatusComponent', () => {
   const pending = signal(0);
   const lastSyncAt = signal<string | null>(null);
   const lastError = signal<string | null>(null);
+  const rejections = signal<Rejection[]>([]);
+  const dismissRejections = vi.fn();
 
   beforeEach(() => {
     state.set('synced');
     pending.set(0);
     lastSyncAt.set(null);
     lastError.set(null);
+    rejections.set([]);
+    dismissRejections.mockReset();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: SyncEngine, useValue: { state, pending, lastSyncAt, lastError } },
+        { provide: SyncEngine, useValue: { state, pending, lastSyncAt, lastError, rejections, dismissRejections } },
       ],
     });
   });
@@ -50,7 +55,7 @@ describe('SyncStatusComponent', () => {
     }
   });
 
-  it('shows the last sync time and rejected change in the details', async () => {
+  it('shows the last sync time and the last error in the details', async () => {
     const { el, pill, settle } = await render();
     expect(el.querySelector('[data-popover]')).toBeNull();
 
@@ -60,16 +65,48 @@ describe('SyncStatusComponent', () => {
     expect(details()).toContain('Last synced Never');
 
     lastSyncAt.set(new Date(Date.now() - 2 * 60_000 - 5000).toISOString());
-    lastError.set('placeholder_games change rejected: Name is too long');
+    lastError.set('Sync failed: HTTP 500');
     pending.set(4);
     await settle();
     expect(details()).toContain('Last synced 2 min ago');
     expect(details()).toContain('Waiting to send 4');
-    expect(details()).toContain('placeholder_games change rejected: Name is too long');
+    expect(details()).toContain('Sync failed: HTTP 500');
 
     pill.click();
     await settle();
     expect(el.querySelector('[data-popover]')).toBeNull();
+  });
+
+  it('shows every rejected change, and counts them as seen once the details close', async () => {
+    const rejection = (id: string) => ({ mutationId: id, message: `Rejected ${id}` });
+    rejections.set([rejection('a'), rejection('b')]);
+    const { el, pill, settle } = await render();
+    expect(dismissRejections).not.toHaveBeenCalled();
+
+    pill.click();
+    await settle();
+    expect(el.querySelector('[data-popover]')!.textContent).toContain('Rejected a');
+    expect(el.querySelector('[data-popover]')!.textContent).toContain('Rejected b');
+
+    rejections.update(all => [...all, rejection('c')]);
+    await settle();
+    expect(el.querySelector('[data-popover]')!.textContent).toContain('Rejected c');
+    expect(dismissRejections).not.toHaveBeenCalled();
+
+    // One that arrives as the details close was never on screen.
+    document.dispatchEvent(new Event('pointerdown'));
+    rejections.update(all => [...all, rejection('d')]);
+    await settle();
+    expect(dismissRejections.mock.calls).toEqual([[['a', 'b', 'c']]]);
+  });
+
+  it('dismisses nothing when there was nothing to see', async () => {
+    const { pill, settle } = await render();
+    pill.click();
+    await settle();
+    pill.click();
+    await settle();
+    expect(dismissRejections).not.toHaveBeenCalled();
   });
 });
 

@@ -28,7 +28,7 @@ describe('SyncEngine', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     TestBed.configureTestingModule({
       providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }])],
     });
@@ -163,38 +163,158 @@ describe('SyncEngine', () => {
     expect(await db.outbox.count()).toBe(0);
   });
 
-  it('drops a rejected entry and records the reason', async () => {
+  const ONE = 'A change to "One" couldn\'t be saved: Name is taken';
+  const TWO = 'A change to "Two" couldn\'t be saved: Name is required';
+
+  /** Rejects the next push: each change with the reason for its record, if it has one. */
+  async function rejectNext(reasons: Record<string, string>): Promise<void> {
+    const push = await nextRequest(PUSH);
+    push.flush({
+      results: push.request.body.mutations.map((m: { mutationId: string; record: { id: string } }) =>
+        reasons[m.record.id]
+          ? { mutationId: m.mutationId, status: 'rejected', reason: reasons[m.record.id] }
+          : { mutationId: m.mutationId, status: 'ok' },
+      ),
+    });
+  }
+
+  it('drops a rejected entry and keeps the notice through successful runs until it is dismissed', async () => {
     await store.upsert('placeholder_games', placeholder('p1', 'One'));
     await store.upsert('placeholder_games', placeholder('p2', 'Two'));
 
     let run = engine.runNow();
-    const push = await nextRequest(PUSH);
-    const [m1, m2] = push.request.body.mutations;
-    push.flush({
-      results: [
-        { mutationId: m1.mutationId, status: 'ok' },
-        { mutationId: m2.mutationId, status: 'rejected', reason: 'Name is required' },
-      ],
-    });
+    await rejectNext({ p2: 'Name is required' });
     (await nextRequest(PULL)).flush(emptyPage());
     await run;
 
     const db = dbs.current();
     expect(await db.outbox.count()).toBe(0);
-    expect((await db.meta.get('lastError'))?.value).toBe('placeholder_games change rejected: Name is required');
+    const shown = () => engine.rejections().map(r => r.message);
     await until(() => {
-      expect(engine.lastError()).toBe('placeholder_games change rejected: Name is required');
+      expect(shown()).toEqual([TWO]);
       expect(engine.state()).toBe('error');
+      expect(engine.lastError()).toBeNull();
     });
 
-    // The next fully successful run clears the problem.
     run = engine.runNow();
     (await nextRequest(PULL)).flush(emptyPage());
     await run;
+    await settle();
+    expect(shown()).toEqual([TWO]);
+    expect(engine.state()).toBe('error');
+
+    // Another rejection is kept beside it, and dismissing one leaves the other.
+    const first = engine.rejections()[0].mutationId;
+    await store.upsert('placeholder_games', placeholder('p1', 'One'));
+    run = engine.runNow();
+    await rejectNext({ p1: 'Name is taken' });
+    (await nextRequest(PULL)).flush(emptyPage());
+    await run;
+    await until(() => expect(shown()).toEqual([TWO, ONE]));
+
+    await engine.dismissRejections([first]);
+    await until(() => expect(shown()).toEqual([ONE]));
+    expect(engine.state()).toBe('error');
+    await engine.dismissRejections(engine.rejections().map(r => r.mutationId));
     await until(() => {
-      expect(engine.lastError()).toBeNull();
+      expect(shown()).toEqual([]);
       expect(engine.state()).toBe('synced');
     });
+  });
+
+  it('keeps every rejection of one request, and has words for a change without a name', async () => {
+    await store.upsert('placeholder_games', placeholder('p1', 'One'));
+    await store.upsert('placeholder_games', placeholder('p2', 'Two'));
+    await store.remove('placeholder_games', 'p3');
+
+    const run = engine.runNow();
+    await rejectNext({ p1: 'Name is taken', p2: 'Name is required', p3: 'Not yours' });
+    (await nextRequest(PULL)).flush(emptyPage());
+    await run;
+    await until(() =>
+      expect(engine.rejections().map(r => r.message)).toEqual([ONE, TWO, "A change couldn't be saved: Not yours"]),
+    );
+  });
+
+  it('a successful run clears a failed-sync error but not a rejection', async () => {
+    await store.upsert('placeholder_games', placeholder('p2', 'Two'));
+    const failing = engine.runNow();
+    await rejectNext({ p2: 'Name is required' });
+    (await nextRequest(PULL)).flush({ error: 'Internal error' }, { status: 500, statusText: 'Server Error' });
+    await failing;
+    await until(() => expect(engine.lastError()).toBe('Sync failed: Internal error'));
+    expect(engine.rejections().map(r => r.message)).toEqual([TWO]);
+
+    const run = engine.runNow();
+    (await nextRequest(PULL)).flush(emptyPage());
+    await run;
+    await until(() => expect(engine.lastError()).toBeNull());
+    expect(engine.rejections().map(r => r.message)).toEqual([TWO]);
+  });
+
+  it('reads errors stored in older or unknown formats without breaking', async () => {
+    const meta = dbs.current().meta;
+    await meta.put({ key: 'lastError', value: 'placeholder_games change rejected: Nope' });
+    await until(() => expect(engine.state()).toBe('error'));
+    expect(engine.lastError()).toBe('placeholder_games change rejected: Nope');
+
+    await meta.bulkPut([
+      { key: 'lastError', value: { message: 'odd' } },
+      { key: 'rejections', value: 'odd' },
+    ]);
+    await until(() => expect(engine.state()).toBe('synced'));
+    expect(engine.rejections()).toEqual([]);
+
+    // A new rejection still gets through, and a successful run clears the old error.
+    await meta.put({ key: 'lastError', value: 'placeholder_games change rejected: Nope' });
+    await store.upsert('placeholder_games', placeholder('p2', 'Two'));
+    const run = engine.runNow();
+    await rejectNext({ p2: 'Name is required' });
+    (await nextRequest(PULL)).flush(emptyPage());
+    await run;
+    await until(() => {
+      expect(engine.rejections().map(r => r.message)).toEqual([TWO]);
+      expect(engine.lastError()).toBeNull();
+    });
+  });
+
+  it('gives up on a push without an answer after 30 s, and a later run sends the same change', async () => {
+    await store.upsert('placeholder_games', placeholder('p1', 'One'));
+
+    let done = false;
+    const run = engine.runNow().then(() => (done = true));
+    const push = await nextRequest(PUSH);
+    const { mutationId } = push.request.body.mutations[0];
+    await vi.advanceTimersByTimeAsync(29_000);
+    await settle();
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    await until(() => expect(done).toBe(true));
+    await run;
+    expect(push.cancelled).toBe(true);
+    await until(() => expect(engine.state()).toBe('pending'));
+    expect(engine.lastError()).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(5000);
+    const again = await nextRequest(PUSH);
+    expect(again.request.body.mutations.map((m: { mutationId: string }) => m.mutationId)).toEqual([mutationId]);
+    allOk(again);
+    (await nextRequest(PULL)).flush(emptyPage());
+    await until(() => expect(engine.state()).toBe('synced'));
+  });
+
+  it('gives up on a pull without an answer after 30 s and tries again', async () => {
+    let done = false;
+    void engine.runNow().then(() => (done = true));
+    const pull = await nextRequest(PULL);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await until(() => expect(done).toBe(true));
+    expect(pull.cancelled).toBe(true);
+    expect(engine.lastError()).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(5000);
+    (await nextRequest(PULL)).flush(emptyPage());
+    await settle();
   });
 
   it('keeps the outbox and backs off 5s, 15s, 60s, 300s on network failure', async () => {
@@ -402,7 +522,10 @@ describe('SyncEngine', () => {
 
     expect((await db.placeholder_games.get('p1'))?.name).toBe('Server name');
     expect((await db.meta.get('cursor'))?.value).toBe(9);
-    expect((await db.meta.get('lastError'))?.value).toBe('placeholder_games change rejected: Nope');
+    // The name is the rejected one, although the record is back to the server's version.
+    expect((await db.meta.get('rejections'))?.value).toMatchObject([
+      { message: 'A change to "Rejected edit" couldn\'t be saved: Nope' },
+    ]);
   });
 
   it('removes a rejected new record from the device', async () => {
@@ -474,6 +597,19 @@ describe('SyncEngine', () => {
       (await nextRequest(PULL)).flush(emptyPage());
       await run;
       expect(await dbs.current().outbox.count()).toBe(0);
+    });
+
+    it('releases the lock when a request never answers', async () => {
+      const run = engine.runNow();
+      await nextRequest(PULL);
+      let free = false;
+      const otherTab = navigator.locks.request('bg-tracker-sync', async () => void (free = true));
+      await settle();
+      expect(free).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      await until(() => expect(free).toBe(true));
+      await Promise.all([run, otherTab]);
     });
   });
 });

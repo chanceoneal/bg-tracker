@@ -25,7 +25,8 @@ export class SyncStore {
     const stamped = { ...record, updatedAt: new Date().toISOString() };
     const wire: Record<string, unknown> = {};
     for (const field of DEVICE_FIELDS[table]) {
-      wire[field] = (stamped as Record<string, unknown>)[field];
+      // JSON drops undefined, and the server refuses a record with a field missing.
+      wire[field] = (stamped as Record<string, unknown>)[field] ?? null;
     }
     const entry: OutboxEntry = {
       mutationId: crypto.randomUUID(),

@@ -55,7 +55,7 @@ describe('ShellComponent', () => {
         { provide: LogoutService, useValue: { logout } },
         {
           provide: SyncEngine,
-          useValue: { state, pending, lastSyncAt: signal(null), lastError: signal(null) },
+          useValue: { state, pending, lastSyncAt: signal(null), lastError: signal(null), rejections: signal([]), dismissRejections: vi.fn() },
         },
       ],
     });

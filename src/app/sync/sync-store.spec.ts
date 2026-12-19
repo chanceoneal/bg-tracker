@@ -66,6 +66,12 @@ describe('SyncStore', () => {
     expect(await store.pendingCount()).toBe(1);
   });
 
+  it('queues a field the record lacks as null, so it survives JSON', async () => {
+    await store.upsert('placeholder_games', { id: 'p1', name: 'Mine' });
+    const [entry] = await dbs.current().outbox.toArray();
+    expect(JSON.parse(JSON.stringify(entry.record))).toEqual({ id: 'p1', name: 'Mine', matchedBggId: null });
+  });
+
   it('rolls back both when the transaction fails', async () => {
     vi.spyOn(dbs.current().outbox, 'add').mockRejectedValue(new Error('boom'));
     await expect(store.upsert('placeholder_games', record)).rejects.toThrow('boom');

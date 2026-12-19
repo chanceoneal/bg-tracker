@@ -111,4 +111,58 @@ describe('LogoutService', () => {
     await logout.logout();
     expect(order).toEqual(['stop', 'delete', 'logout']);
   });
+
+  const UNSURE = "Changes that haven't synced may be lost.";
+
+  it('asks with a general warning when the waiting changes cannot be counted', async () => {
+    await queue(1);
+    const count = vi.spyOn(dbs.current().outbox, 'count').mockRejectedValue(new Error('broken'));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    expect(await logout.logout()).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(UNSURE);
+    count.mockRestore();
+    expect(await dbs.current().outbox.count()).toBe(1);
+    expect(auth.user()).not.toBeNull();
+
+    vi.spyOn(dbs.current().outbox, 'count').mockRejectedValue(new Error('broken'));
+    confirm.mockReturnValue(true);
+    expect(await logout.logout()).toBe(true);
+    expect(await Dexie.exists('bg-tracker-A')).toBe(false);
+    expect(auth.user()).toBeNull();
+  });
+
+  it('logs out and says so when the device copy cannot be deleted', async () => {
+    vi.spyOn(dbs.current(), 'delete').mockRejectedValue(new Error('broken'));
+
+    expect(await logout.logout()).toBe(true);
+
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(auth.user()).toBeNull();
+    expect(logout.deletionFailed()).toBe(true);
+  });
+
+  it('does not report a failed deletion when it worked', async () => {
+    dbs.current();
+    await logout.logout();
+    expect(logout.deletionFailed()).toBe(false);
+  });
+
+  it('does not wait forever for a database that never answers', async () => {
+    const never = () => new Promise<never>(() => {});
+    vi.spyOn(dbs.current().outbox, 'count').mockImplementation(never as never);
+    vi.spyOn(dbs.current(), 'delete').mockImplementation(never as never);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const done = logout.logout();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(confirm).toHaveBeenCalledWith(UNSURE);
+    expect(auth.user()).toBeNull();
+    expect(logout.deletionFailed()).toBe(true);
+  });
 });

@@ -49,6 +49,13 @@ const DOT_CLASS: Record<SyncState, string> = {
         @if (engine.lastError(); as error) {
           <p class="px-2.5 py-1.5 text-[13px] wrap-anywhere text-red-700 dark:text-red-400">{{ error }}</p>
         }
+        @if (engine.rejections().length > 0) {
+          <ul class="max-h-60 overflow-y-auto px-2.5 text-[13px] wrap-anywhere text-red-700 dark:text-red-400">
+            @for (rejection of engine.rejections(); track rejection.mutationId) {
+              <li class="py-1.5">{{ rejection.message }}</li>
+            }
+          </ul>
+        }
         @if (engine.state() === 'needs-login') {
           <a
             routerLink="/login"
@@ -92,6 +99,17 @@ export class SyncStatusComponent {
       this.now.set(Date.now());
       const timer = setInterval(() => this.now.set(Date.now()), 30_000);
       onCleanup(() => clearInterval(timer));
+    });
+
+    // Rejected changes count as seen once they were in the open details and the details closed.
+    let shown: string[] = [];
+    effect(() => {
+      if (this.popover.open()) {
+        shown = this.engine.rejections().map(rejection => rejection.mutationId);
+      } else if (shown.length > 0) {
+        void this.engine.dismissRejections(shown);
+        shown = [];
+      }
     });
   }
 }
