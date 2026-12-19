@@ -1,16 +1,16 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { ThemeToggleComponent } from "./theme-toggle/theme-toggle";
-import { SidebarComponent } from "./sidebar/sidebar";
-import { AuthService } from './services/auth.service';
+import { ThemeService } from './services/theme-service';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, ThemeToggleComponent, SidebarComponent],
+  imports: [RouterOutlet],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
 export class App {
-  protected readonly title = signal('bg-tracker');
-  protected readonly authService = inject(AuthService);
+  constructor() {
+    // Creating the service applies the saved theme, also on screens without a theme toggle.
+    inject(ThemeService);
+  }
 }

@@ -3,3 +3,8 @@
 @import 'tailwindcss';
 
 @custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* 760px: side menu from here up, bottom tabs below. */
+  --breakpoint-nav: 47.5rem;
+}

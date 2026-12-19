@@ -29,10 +29,7 @@ src/
 │   ├── app.css               # Root styles
 │   ├── app.config.ts         # Application config (providers, router)
 │   ├── app.routes.ts         # Route definitions
-│   ├── home/                 # Landing page component
-│   │   ├── home.ts
-│   │   ├── home.html
-│   │   └── home.css
+│   ├── shell/                # Frame around logged-in screens: header, tabs, side menu, sync status, account menu
 │   ├── theme-toggle/         # Dark/light mode toggle
 │   │   ├── theme-toggle.ts
 │   │   └── theme-toggle.css

@@ -1,40 +1,90 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+
 import { App } from './app';
+import { routes } from './app.routes';
+import { AuthService } from './services/auth.service';
+import { LogoutService } from './sync/logout.service';
+import { SyncEngine } from './sync/sync-engine';
 
 describe('App', () => {
-  beforeEach(async () => {
+  const authenticated = signal(false);
+
+  beforeEach(() => {
     localStorage.clear();
-    await TestBed.configureTestingModule({
-      imports: [App],
-      providers: [provideRouter([])],
-    }).compileComponents();
+    document.documentElement.classList.remove('dark');
+    authenticated.set(false);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        {
+          provide: AuthService,
+          useValue: {
+            authenticated,
+            user: signal({ id: 'u1', email: 'ann@example.test', username: 'ann' }),
+            sessionExpired: signal(false),
+            authError: signal(null),
+            submitting: signal(false),
+            clearError: () => {},
+          },
+        },
+        { provide: LogoutService, useValue: { logout: vi.fn() } },
+        {
+          provide: SyncEngine,
+          useValue: { state: signal('synced'), pending: signal(0), lastSyncAt: signal(null), lastError: signal(null) },
+        },
+      ],
+    });
   });
 
-  afterEach(() => localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.classList.remove('dark');
+  });
 
-  async function render(): Promise<HTMLElement> {
+  async function open(url: string): Promise<HTMLElement> {
     const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl(url);
     await fixture.whenStable();
     return fixture.nativeElement;
   }
 
-  it('should create the app', () => {
-    const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
+  for (const url of ['/login', '/register']) {
+    it(`shows ${url} with its own theme toggle and no frame`, async () => {
+      const el = await open(url);
+      expect(TestBed.inject(Router).url).toBe(url);
+      expect(el.querySelector('app-theme-toggle')).not.toBeNull();
+      expect(el.querySelector('app-shell')).toBeNull();
+    });
+  }
+
+  for (const url of ['/', '/home', '/nowhere', '/games']) {
+    it(`opens ${url} as Games inside the frame when logged in`, async () => {
+      authenticated.set(true);
+      const el = await open(url);
+      expect(TestBed.inject(Router).url).toBe('/games');
+      expect(el.querySelector('app-shell main app-games-placeholder')).not.toBeNull();
+    });
+  }
+
+  it('names the browser tab after the screen, also after leaving the frame', async () => {
+    authenticated.set(true);
+    await open('/games');
+    expect(document.title).toBe('Games');
+    await TestBed.inject(Router).navigateByUrl('/login');
+    expect(document.title).toBe('Log in');
   });
 
-  it('should show the theme toggle but no sidebar when logged out', async () => {
-    const compiled = await render();
-    expect(compiled.querySelector('app-theme-toggle')).not.toBeNull();
-    expect(compiled.querySelector('app-sidebar')).toBeNull();
+  it('sends a logged-out visitor to the login screen without the frame', async () => {
+    const el = await open('/games');
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect(el.querySelector('app-shell')).toBeNull();
   });
 
-  it('should show the theme toggle and sidebar when logged in', async () => {
-    localStorage.setItem('token', 'test-token');
-    const compiled = await render();
-    expect(compiled.querySelector('app-theme-toggle')).not.toBeNull();
-    expect(compiled.querySelector('app-sidebar')).not.toBeNull();
+  it('applies the saved theme before any screen opens', () => {
+    localStorage.setItem('theme', 'dark');
+    TestBed.createComponent(App);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 });
