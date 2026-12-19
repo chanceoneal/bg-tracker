@@ -73,7 +73,7 @@ describe('SyncStore', () => {
   });
 
   it('rolls back both when the transaction fails', async () => {
-    vi.spyOn(dbs.current().outbox, 'add').mockRejectedValue(new Error('boom'));
+    vi.spyOn(dbs.current().outbox, 'bulkAdd').mockRejectedValue(new Error('boom'));
     await expect(store.upsert('placeholder_games', record)).rejects.toThrow('boom');
     expect(await dbs.current().placeholder_games.get('p1')).toBeUndefined();
     expect(schedule).not.toHaveBeenCalled();
@@ -94,6 +94,36 @@ describe('SyncStore', () => {
     expect(outbox[1]).toMatchObject({ op: 'delete', recordId: 'p1', record: { id: 'p1' } });
     expect(Object.keys(outbox[1].record)).toEqual(['id']);
     expect(schedule).toHaveBeenCalledWith(2000);
+  });
+
+  describe('apply', () => {
+    const upsert = (id: string) => ({ op: 'upsert' as const, table: 'placeholder_games' as const, record: { ...record, id } });
+
+    it('saves several changes and their outbox entries together, in order', async () => {
+      await store.upsert('placeholder_games', record);
+      schedule.mockClear();
+      await store.apply([upsert('p2'), { op: 'remove', table: 'placeholder_games', id: 'p1' }, upsert('p3')]);
+      const db = dbs.current();
+      expect((await db.placeholder_games.toArray()).map(p => p.id).sort()).toEqual(['p2', 'p3']);
+      const outbox = await db.outbox.orderBy('localSeq').toArray();
+      expect(outbox.slice(1).map(e => [e.op, e.recordId])).toEqual([['upsert', 'p2'], ['delete', 'p1'], ['upsert', 'p3']]);
+      expect(schedule.mock.calls).toEqual([[2000]]);
+    });
+
+    it('rolls everything back when one write fails', async () => {
+      await expect(
+        store.apply([upsert('p2'), { op: 'upsert', table: 'placeholder_games', record: { id: null as unknown as string } }]),
+      ).rejects.toThrow();
+      expect(await dbs.current().placeholder_games.count()).toBe(0);
+      expect(await store.pendingCount()).toBe(0);
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    it('does nothing for no changes', async () => {
+      await store.apply([]);
+      expect(await store.pendingCount()).toBe(0);
+      expect(schedule).not.toHaveBeenCalled();
+    });
   });
 
   it('exposes the live outbox count', async () => {

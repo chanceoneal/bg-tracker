@@ -72,7 +72,7 @@ export class Example {
 
 ### Offline and sync
 
-- Save user data with `SyncStore.upsert` / `remove`, which queue the change for the server. Never call `/api/sync` or write a synced Dexie table from a feature.
+- Save user data with `SyncStore.upsert` / `remove`, or `apply` for several changes that must be saved together. They queue the changes for the server. Never call `/api/sync` or write a synced Dexie table from a feature.
 - Read with `liveSignal(db => …)`, so screens update when a sync or another tab changes the data.
 - To sync a new table, add it to `SyncedTableName`, `DEVICE_FIELDS` and a new `AppDb` version, and register it on the server (`server/CLAUDE.md`). In that version's `upgrade()`, delete the `cursor` key from `meta`: an older app version skips records of tables it doesn't know while its cursor moves past them, so only a pull from 0 brings them in.
 - `toLocal` in `sync-engine.ts` drops `userId`. A piece that shows other people's records has to keep it, to tell whose they are. Widening what a user may see also needs a cursor change; see "Sync" in `server/CLAUDE.md`.
