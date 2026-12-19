@@ -158,7 +158,7 @@ Later pieces widen the visibility filter, for example to friends' collections or
 
 **The sync run, one at a time across tabs** (using a Web Lock named `bg-tracker-sync`):
 
-1. **Push** the outbox in order, in batches of 100. Remove acknowledged and rejected entries. A rejected entry is also recorded in `meta.lastError` so the app can show it.
+1. **Push** the outbox in order, in batches of 100. Remove acknowledged and rejected entries. A rejected entry is also recorded in `meta.rejections`, which the app shows until the user has seen it.
 2. **Pull** pages from `meta.cursor` until `hasMore` is false. Apply each record to its store, but skip any record that still has a pending outbox entry, so a local edit isn't overwritten before it is pushed. Save the cursor after each page.
 3. On a network failure, stop and back off: retry after 5 s, then 15 s, then 60 s, then every 5 minutes while the app is open.
 
