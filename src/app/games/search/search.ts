@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -13,7 +13,8 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
+import { filter } from 'rxjs';
 
 import { AppDb } from '../../sync/app-db';
 import { DbService } from '../../sync/db.service';
@@ -30,6 +31,10 @@ const MAX_QUERY = 100;
 const TYPING_DELAY_MS = 300;
 /** A request can get no answer while the browser still says it is online; no event follows then. */
 const RETRY_MS = 10_000;
+/** A request without an answer for this long counts as unreachable. */
+const ANSWER_MS = 15_000;
+/** Marks this screen's own URL changes among the router's navigations. */
+const QUERY_WRITE = 'search-query-write';
 
 type Outcome =
   | { kind: 'searching' }
@@ -41,6 +46,7 @@ type Outcome =
 @Injectable({ providedIn: 'root' })
 class LastSearch {
   results: { db: AppDb | null; q: string; result: SearchResult } | null = null;
+  /** Never an empty list: that would claim nothing matches while the device is still being read. */
   seen: { db: AppDb | null; q: string; items: SeenItem[] } | null = null;
 }
 
@@ -58,6 +64,7 @@ export class SearchComponent {
   private readonly last = inject(LastSearch);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly location = inject(Location);
   private readonly injector = inject(Injector);
 
   protected readonly headingClass =
@@ -124,18 +131,25 @@ export class SearchComponent {
     if (id === null) return null;
     return untracked(() => runInInjectionContext(this.injector, () => this.placeholders.get(id)));
   });
-  /** The placeholder to find a game for; null in a normal search, undefined while it loads. */
+  private readonly busy = signal(false);
+  /**
+   * The placeholder to find a game for; null in a normal search, undefined while it loads. One that
+   * already has its game is a normal search, except while that match is being saved here.
+   */
   protected readonly matching = computed(() => {
-    const source = this.matchSource();
-    return source ? source() : null;
+    const placeholder = this.matchSource()?.();
+    if (this.matchId() === null || placeholder === null) return null;
+    return placeholder && placeholder.matchedBggId !== null && !this.busy() ? null : placeholder;
   });
 
   protected readonly error = signal('');
   protected readonly brokenImages = signal<ReadonlySet<string>>(new Set());
-  private busy = false;
+  /** Kept so that a second try, after its page failed to open, doesn't create another. */
+  private created: { name: string; id: string } | null = null;
 
   private typingTimer?: ReturnType<typeof setTimeout>;
   private retryTimer?: ReturnType<typeof setTimeout>;
+  private answerTimer?: ReturnType<typeof setTimeout>;
   private run = 0;
   /** The `q` this screen last read from or wrote to the URL. */
   private urlQuery: string | null = null;
@@ -156,6 +170,13 @@ export class SearchComponent {
       this.search();
     });
 
+    this.router.events
+      .pipe(
+        filter(event => event instanceof NavigationStart),
+        takeUntilDestroyed(),
+      )
+      .subscribe(event => this.keepQueryInHistory(event));
+
     effect(() => {
       const online = this.network.online();
       untracked(() => {
@@ -170,7 +191,9 @@ export class SearchComponent {
 
     effect(() => {
       const items = this.liveSeen();
-      if (items) this.last.seen = { db: this.dbs.db(), q: this.query(), items };
+      if (items) {
+        this.last.seen = items.length > 0 ? { db: this.dbs.db(), q: this.query(), items } : null;
+      }
     });
 
     inject(DestroyRef).onDestroy(() => {
@@ -191,10 +214,14 @@ export class SearchComponent {
     clearTimeout(this.typingTimer);
     this.search();
 
-    const q = this.query();
     const current = this.router.currentNavigation();
-    // Writing the URL would cancel a page that is being opened.
-    if (q === this.urlQuery || (current && !current.extras.replaceUrl)) return;
+    if (current && current.extras.info !== QUERY_WRITE) {
+      // Writing the URL now would cancel the page being opened. Try again in case it doesn't open.
+      this.typingTimer = setTimeout(() => this.settle(), TYPING_DELAY_MS);
+      return;
+    }
+    const q = this.query();
+    if (q === this.committedQuery()) return;
     this.urlQuery = q;
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -202,23 +229,37 @@ export class SearchComponent {
       queryParamsHandling: 'merge',
       replaceUrl: true,
       scroll: 'manual',
+      info: QUERY_WRITE,
     });
   }
 
-  protected async addPlaceholder(): Promise<void> {
+  protected addPlaceholder(): Promise<void> {
     const name = this.query();
-    await this.saveOnce("The placeholder couldn't be saved. Try again.", async () => {
-      const id = await this.placeholders.create(name);
-      return ['/games/p', id];
+    return this.once(async () => {
+      if (this.created?.name !== name) {
+        try {
+          this.created = { name, id: await this.placeholders.create(name) };
+        } catch {
+          this.error.set("The placeholder couldn't be saved. Try again.");
+          return;
+        }
+      }
+      await this.open(['/games/p', this.created.id]);
     });
   }
 
-  protected async choose(game: Game): Promise<void> {
-    const id = this.matchId();
-    if (id === null) return;
-    await this.saveOnce("The match couldn't be saved. Try again.", async () => {
-      await this.placeholders.match(id, game.bggId);
-      return ['/games', game.bggId];
+  protected choose(game: Game): Promise<void> {
+    return this.once(async () => {
+      const id = this.matchId();
+      if (id === null) return;
+      try {
+        await this.placeholders.match(id, game.bggId);
+      } catch {
+        this.error.set("The match couldn't be saved. Try again.");
+        return;
+      }
+      // Replaces this screen in the history: Back shouldn't offer to match it again.
+      await this.open(['/games', game.bggId], true);
     });
   }
 
@@ -231,19 +272,46 @@ export class SearchComponent {
     return [game.year, expands && `expands ${expands}`].filter(part => part !== null && part !== '').join(' · ');
   }
 
-  /** Saves and opens the page it returns. A second tap while that is going on does nothing. */
-  private async saveOnce(failure: string, save: () => Promise<unknown[]>): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
+  /** A second tap while the first is being handled does nothing. */
+  private async once(action: () => Promise<void>): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
     this.error.set('');
     try {
-      const target = await save();
-      await this.router.navigate(target);
-    } catch {
-      this.error.set(failure);
+      await action();
     } finally {
-      this.busy = false;
+      this.busy.set(false);
     }
+  }
+
+  private async open(target: unknown[], replaceUrl = false): Promise<void> {
+    try {
+      await this.router.navigate(target, { replaceUrl });
+    } catch {
+      this.error.set("The page couldn't be opened. Try again.");
+    }
+  }
+
+  /** The query in the router's URL, which trails the box while typing. */
+  private committedQuery(): string {
+    return this.route.snapshot.queryParamMap.get('q') ?? '';
+  }
+
+  /**
+   * A page opened before the URL caught up with the box: put the query in this history entry, so
+   * Back returns to it. Done through `Location`, since a router navigation would cancel the page.
+   */
+  private keepQueryInHistory(event: NavigationStart): void {
+    const q = this.query();
+    const extras = this.router.currentNavigation()?.extras;
+    // On popstate the browser has already moved to another entry.
+    if (event.navigationTrigger !== 'imperative' || extras?.replaceUrl || q === this.committedQuery()) return;
+    const url = this.router.createUrlTree([], {
+      relativeTo: this.route,
+      queryParams: { q: q || null },
+      queryParamsHandling: 'merge',
+    });
+    this.location.replaceState(this.router.serializeUrl(url), '', this.location.getState());
   }
 
   /** Searches for the text in the box, unless its answer is here or on its way. */
@@ -257,8 +325,10 @@ export class SearchComponent {
   }
 
   private async request(q: string): Promise<void> {
-    clearTimeout(this.retryTimer);
+    this.clearRequestTimers();
     const run = ++this.run;
+    // An answer that still comes later is used, unless another request has started by then.
+    this.answerTimer = setTimeout(() => this.unreachable(q), ANSWER_MS);
     let outcome: Outcome;
     try {
       outcome = { kind: 'done', result: await this.repo.search(q) };
@@ -267,19 +337,31 @@ export class SearchComponent {
     }
     if (run !== this.run) return;
 
+    this.clearRequestTimers();
+    if (outcome.kind === 'unreachable') {
+      this.unreachable(q);
+      return;
+    }
     this.latest.set({ q, outcome });
     if (outcome.kind === 'done') this.last.results = { db: this.dbs.db(), q, result: outcome.result };
-    if (outcome.kind === 'unreachable') {
-      // Quietly: the message stays until there is an answer.
-      this.retryTimer = setTimeout(() => {
-        if (this.network.online() && this.query() === q) void this.request(q);
-      }, RETRY_MS);
-    }
+  }
+
+  /** Keeps trying, quietly: the message stays until there is an answer. */
+  private unreachable(q: string): void {
+    this.latest.set({ q, outcome: { kind: 'unreachable' } });
+    this.retryTimer = setTimeout(() => {
+      if (this.network.online() && this.query() === q) void this.request(q);
+    }, RETRY_MS);
+  }
+
+  private clearRequestTimers(): void {
+    clearTimeout(this.answerTimer);
+    clearTimeout(this.retryTimer);
   }
 
   /** Drops a request in progress, so the same query can be searched again. */
   private abandon(): void {
-    clearTimeout(this.retryTimer);
+    this.clearRequestTimers();
     this.run++;
     if (this.latest()?.outcome.kind === 'searching') this.latest.set(null);
   }

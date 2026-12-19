@@ -29,7 +29,7 @@
 }
 
 @if (seen(); as items) {
-  @if (items.length > 0 || outcome()) {
+  @if (items.length > 0 || outcome()?.kind === 'unreachable') {
     <h2 [class]="headingClass">Seen before</h2>
   }
   @if (items.length > 0) {
@@ -50,7 +50,7 @@
         </li>
       }
     </ul>
-  } @else if (outcome()) {
+  } @else if (outcome()?.kind === 'unreachable') {
     <p [class]="boxClass" class="text-[13px]">No games on this device match "{{ query() }}".</p>
   }
 }
@@ -80,7 +80,14 @@
           Searching…
         }
         @case ('failed') {
-          {{ outcome.message }}
+          <p>{{ outcome.message }}</p>
+          <button
+            type="button"
+            (click)="settle()"
+            class="mt-3.5 min-h-12 w-full cursor-pointer rounded-xl px-4 py-3 font-semibold
+                   bg-blue-600 text-white hover:bg-blue-700">
+            Try again
+          </button>
         }
         @case ('unreachable') {
           <i class="fa-solid fa-cloud text-xl" aria-hidden="true"></i>

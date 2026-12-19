@@ -1,9 +1,13 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { Location } from '@angular/common';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, Signal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import Dexie from 'dexie';
 
+import { fakeToken } from '../../../testing/tokens';
 import { DbService } from '../../sync/db.service';
 import { NetworkService } from '../../sync/network.service';
 import { GameRepository } from '../game-repository';
@@ -68,6 +72,11 @@ describe('SearchComponent', () => {
             component: Blank,
             resolve: { wait: () => new Promise(resolve => setTimeout(resolve, 1000)) },
           },
+          {
+            path: 'games/refused',
+            component: Blank,
+            canActivate: [() => new Promise<boolean>(resolve => setTimeout(() => resolve(false), 400))],
+          },
           { path: 'games/:bggId', component: Blank },
         ]),
         { provide: NetworkService, useValue: { online } },
@@ -94,6 +103,8 @@ describe('SearchComponent', () => {
     const opening = RouterTestingHarness.create(url);
     await vi.advanceTimersByTimeAsync(0);
     const harness = await opening;
+    // The app does this when it starts; without it the router doesn't notice Back.
+    TestBed.inject(Router).setUpLocationChangeListener();
     const el = harness.fixture.nativeElement as HTMLElement;
     const wait = async (ms = 0) => {
       harness.detectChanges();
@@ -188,13 +199,41 @@ describe('SearchComponent', () => {
     expect(el.textContent).not.toContain('Searching…');
   });
 
-  it('shows the empty Seen before line only once the device has been read', async () => {
+  it('offline, shows the empty Seen before line only once the device has been read', async () => {
+    online.set(false);
     seen.set(undefined);
     const { el, wait } = await render('/games?q=zzz');
     expect(el.textContent).not.toContain('No games on this device');
     seen.set([]);
     await wait();
     expect(el.textContent).toContain('No games on this device match "zzz".');
+  });
+
+  it('hides an empty Seen before section while searching and when BoardGameGeek answers', async () => {
+    const { el, wait, headings, type } = await render('/games?q=casc');
+    expect(headings()).toEqual(['BoardGameGeek']);
+    calls[0].resolve(RESULT);
+    await wait();
+    expect(headings()).toEqual(['BoardGameGeek', 'Expansions']);
+    type('azul');
+    await wait(300);
+    calls[1].reject(new HttpErrorResponse({ status: 503, error: { error: 'busy' } }));
+    await wait();
+    expect(headings()).toEqual(['BoardGameGeek']);
+    expect(el.textContent).not.toContain('No games on this device');
+  });
+
+  it('never says nothing matches before stored games appear after a request with no answer', async () => {
+    const { el, wait } = await render('/games?q=azul');
+    calls[0].reject(status0());
+    // The stored games are being read now; the list from before that was empty.
+    seen.set(undefined);
+    await wait();
+    expect(el.textContent).toContain(OFFLINE_TEXT);
+    expect(el.textContent).not.toContain('No games on this device');
+    seen.set([{ kind: 'game', game: makeGame(9, 'Azul'), at: 0 }]);
+    await wait();
+    expect(el.querySelector('li')!.textContent).toContain('Azul');
   });
 
   it('never shows the results of an older query', async () => {
@@ -243,6 +282,19 @@ describe('SearchComponent', () => {
     expect(url()).toBe('/games/p/new-id');
   });
 
+  it('opens the placeholder already created when its page could not be opened the first time', async () => {
+    online.set(false);
+    const { el, wait, button, url } = await render('/games?q=casc');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockRejectedValueOnce(new Error('chunk'));
+    button('as a placeholder')!.click();
+    await wait();
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain("The page couldn't be opened. Try again.");
+    button('as a placeholder')!.click();
+    await wait();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(url()).toBe('/games/p/new-id');
+  });
+
   it('treats a request that got no answer as offline and keeps trying', async () => {
     const { el, wait, button } = await render('/games?q=casc');
     expect(includeStored()).toBe(false);
@@ -260,6 +312,37 @@ describe('SearchComponent', () => {
     expect(el.textContent).toContain('Cascadia: Landmarks');
     await wait(20_000);
     expect(calls).toHaveLength(2);
+  });
+
+  it('treats 15 s without an answer as offline, and still takes a late answer', async () => {
+    const { el, wait, button } = await render('/games?q=casc');
+    await wait(14_900);
+    expect(el.textContent).toContain('Searching…');
+    await wait(100);
+    expect(el.textContent).toContain(OFFLINE_TEXT);
+    expect(button('as a placeholder')).toBeTruthy();
+    expect(includeStored()).toBe(true);
+    calls[0].resolve(RESULT);
+    await wait();
+    expect(el.textContent).toContain('Cascadia: Landmarks');
+  });
+
+  it('keeps a late answer away from a different query', async () => {
+    const { el, wait, type } = await render('/games?q=casc');
+    await wait(15_000);
+    type('azul');
+    await wait(300);
+    calls[0].resolve(RESULT);
+    await wait();
+    expect(el.textContent).not.toContain('Cascadia');
+    expect(el.textContent).toContain('Searching…');
+    await wait(15_000);
+    expect(el.textContent).toContain(OFFLINE_TEXT);
+    type('wing');
+    await wait(300);
+    calls[1].reject(status0());
+    await wait();
+    expect(el.textContent).toContain('Searching…');
   });
 
   it('stops trying once the screen is left', async () => {
@@ -299,6 +382,33 @@ describe('SearchComponent', () => {
     expect(url()).toBe('/games/slow');
   });
 
+  it('comes back to the query a page was opened from, however soon after typing', async () => {
+    const { type, wait, box, url } = await render('/games?q=casc');
+    const location = TestBed.inject(Location);
+    for (const [text, delay] of [['azul', 100], ['wing', 300]] as const) {
+      type(text);
+      // At 300 the app's own URL change has only just started.
+      vi.advanceTimersByTime(delay);
+      void TestBed.inject(Router).navigateByUrl('/games/slow');
+      await wait(1000);
+      expect(url()).toBe('/games/slow');
+      location.back();
+      await wait();
+      await wait();
+      expect(url()).toBe(`/games?q=${text}`);
+      expect(box().value).toBe(text);
+    }
+  });
+
+  it('keeps the query in the URL when opening a page is called off', async () => {
+    const { type, wait, url } = await render();
+    type('casc');
+    void TestBed.inject(Router).navigateByUrl('/games/refused');
+    await wait(300);
+    await wait(1000);
+    expect(url()).toBe('/games?q=casc');
+  });
+
   it("shows the server's message for other failures, with Seen before and no placeholder button", async () => {
     seen.set([{ kind: 'game', game: CASCADIA, at: 1 }]);
     const { el, wait, button, headings } = await render('/games?q=casc');
@@ -310,6 +420,14 @@ describe('SearchComponent', () => {
     expect(el.querySelectorAll('li')).toHaveLength(1);
     expect(button('as a placeholder')).toBeUndefined();
     expect(includeStored()).toBe(false);
+
+    button('Try again')!.click();
+    await wait();
+    expect(calls.map(c => c.q)).toEqual(['casc', 'casc']);
+    expect(el.textContent).not.toContain(error);
+    calls[1].resolve(RESULT);
+    await wait();
+    expect(el.textContent).toContain('Cascadia: Landmarks');
   });
 
   it('has a message of its own when the server sends none', async () => {
@@ -368,6 +486,38 @@ describe('SearchComponent', () => {
       expect(url()).toBe('/games/2');
     });
 
+    it('leaves no way back into match mode after a match', async () => {
+      const { wait, go, button, url } = await render('/games/1');
+      await go('/games?q=casc&match=p1');
+      calls[0].resolve(RESULT);
+      await wait();
+      button('Landmarks')!.click();
+      await wait();
+      TestBed.inject(Location).back();
+      await wait();
+      await wait();
+      expect(url()).toBe('/games/1');
+    });
+
+    it('does not blame the match when only the page could not be opened', async () => {
+      const { el, wait, button } = await render('/games?q=casc&match=p1');
+      calls[0].resolve(RESULT);
+      await wait();
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockRejectedValueOnce(new Error('chunk'));
+      button('Landmarks')!.click();
+      await wait();
+      expect(el.querySelector('[role="alert"]')!.textContent).toContain("The page couldn't be opened. Try again.");
+    });
+
+    it('is a normal search when the placeholder is already matched', async () => {
+      matching.set({ ...placeholder('Cascadia?'), matchedBggId: 1 });
+      const { el, wait } = await render('/games?q=casc&match=p1');
+      calls[0].resolve(RESULT);
+      await wait();
+      expect(el.textContent).not.toContain('Choose the game for');
+      expect(el.querySelectorAll('li a')).toHaveLength(2);
+    });
+
     it('keeps the placeholder in the URL while typing', async () => {
       const { type, wait, url } = await render('/games?match=p1');
       type('azul');
@@ -415,5 +565,52 @@ describe('SearchComponent', () => {
     const credit = el.querySelector<HTMLAnchorElement>('app-bgg-credit a')!;
     expect(credit.textContent!.trim()).toBe('Powered by BGG');
     expect(credit.getAttribute('href')).toBe('https://boardgamegeek.com');
+  });
+});
+
+describe('SearchComponent with the real device database', () => {
+  beforeEach(() => {
+    localStorage.setItem('token', fakeToken(Date.now() / 1000 + 3600, { userId: 'S16' }));
+    localStorage.setItem('user', JSON.stringify({ id: 'S16', email: 's@example.test', username: 's' }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          { path: 'games', component: SearchComponent },
+          { path: 'games/:bggId', component: Blank },
+        ]),
+      ],
+    });
+  });
+
+  afterEach(async () => {
+    TestBed.inject(DbService).db()?.close();
+    await Dexie.delete('bg-tracker-S16');
+    localStorage.clear();
+  });
+
+  it('matches a stored placeholder with the chosen game', async () => {
+    const id = await TestBed.inject(Placeholders).create('Casc homebrew');
+    const harness = await RouterTestingHarness.create(`/games?q=casc&match=${id}`);
+    const el = harness.fixture.nativeElement as HTMLElement;
+    const settle = (check: () => void) =>
+      vi.waitFor(() => {
+        harness.detectChanges();
+        check();
+      });
+
+    await settle(() => expect(el.textContent).toContain('Choose the game for Casc homebrew'));
+    TestBed.inject(HttpTestingController)
+      .expectOne(r => r.url === '/api/games/search')
+      .flush(RESULT);
+    const choice = () => [...el.querySelectorAll('button')].find(b => b.textContent!.includes('Landmarks'))!;
+    await settle(() => expect(choice()).toBeTruthy());
+    choice().click();
+
+    await settle(() => expect(TestBed.inject(Router).url).toBe('/games/2'));
+    const db = TestBed.inject(DbService).current();
+    expect((await db.placeholder_games.get(id))?.matchedBggId).toBe(2);
+    expect((await db.outbox.toArray()).map(entry => entry.record['matchedBggId'])).toEqual([null, 2]);
   });
 });
