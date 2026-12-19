@@ -1,9 +1,10 @@
 import { ApplicationConfig, inject, isDevMode, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter, withInMemoryScrolling } from '@angular/router';
+import { TitleStrategy, provideRouter, withInMemoryScrolling } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideServiceWorker } from '@angular/service-worker';
 
 import { authInterceptor } from './services/auth.interceptor';
+import { PageTitle } from './shell/page-title';
 import { SyncEngine } from './sync/sync-engine';
 import { SYNC_SCHEDULER } from './sync/sync-store';
 import { routes } from './app.routes';
@@ -12,6 +13,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'enabled' })),
+    { provide: TitleStrategy, useExisting: PageTitle },
     provideHttpClient(withInterceptors([authInterceptor])),
     { provide: SYNC_SCHEDULER, useExisting: SyncEngine },
     provideAppInitializer(() => inject(SyncEngine).start()),

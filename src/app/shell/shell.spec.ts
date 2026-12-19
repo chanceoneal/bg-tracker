@@ -1,15 +1,26 @@
-import { Component, signal } from '@angular/core';
+import { Location } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, TitleStrategy, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { AuthService, User } from '../services/auth.service';
 import { LogoutService } from '../sync/logout.service';
 import { SyncEngine, SyncState } from '../sync/sync-engine';
+import { PageTitle } from './page-title';
 import { ShellComponent } from './shell';
 
 @Component({ selector: 'app-fake-page', template: `<p>page content</p>` })
 class FakePage {}
+
+const gameName = signal<string | null>(null);
+
+@Component({ selector: 'app-fake-game', template: `<p>game content</p>` })
+class FakeGame {
+  constructor() {
+    inject(PageTitle).follow(gameName);
+  }
+}
 
 describe('ShellComponent', () => {
   const user = signal<User | null>(null);
@@ -20,6 +31,7 @@ describe('ShellComponent', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    gameName.set(null);
     user.set({ id: 'u1', email: 'ann@example.test', username: 'ann' });
     sessionExpired.set(false);
     pending.set(0);
@@ -33,10 +45,12 @@ describe('ShellComponent', () => {
             component: ShellComponent,
             children: [
               { path: 'games', component: FakePage, title: 'Games' },
-              { path: 'games/1', component: FakePage, title: 'Game' },
+              { path: 'games/p/1', component: FakePage, title: 'Placeholder', data: { back: '/games' } },
+              { path: 'games/:bggId', component: FakeGame, title: 'Game', data: { back: '/games' } },
             ],
           },
         ]),
+        { provide: TitleStrategy, useExisting: PageTitle },
         { provide: AuthService, useValue: { user, sessionExpired } },
         { provide: LogoutService, useValue: { logout } },
         {
@@ -83,6 +97,84 @@ describe('ShellComponent', () => {
     await TestBed.inject(Router).navigateByUrl('/games/1');
     await settle();
     expect(el.querySelector('h1')!.textContent!.trim()).toBe('Game');
+  });
+
+  it("follows a page's own title in the header and the browser tab, without leaking it", async () => {
+    const { el, settle } = await render('/games/1');
+    const titles = () => [el.querySelector('h1')!.textContent!.trim(), document.title];
+    expect(titles()).toEqual(['Game', 'Game']);
+    gameName.set('Cascadia');
+    await settle();
+    expect(titles()).toEqual(['Cascadia', 'Cascadia']);
+    await TestBed.inject(Router).navigateByUrl('/games/2');
+    await settle();
+    expect(titles()).toEqual(['Cascadia', 'Cascadia']);
+    await TestBed.inject(Router).navigateByUrl('/games/p/1');
+    await settle();
+    expect(titles()).toEqual(['Placeholder', 'Placeholder']);
+    gameName.set('Azul');
+    await settle();
+    expect(titles()).toEqual(['Placeholder', 'Placeholder']);
+  });
+
+  describe('back arrow', () => {
+    async function open(url: string) {
+      const view = await render(url);
+      const router = TestBed.inject(Router);
+      // The app does this when it starts; without it the router doesn't notice Back.
+      router.setUpLocationChangeListener();
+      await view.settle();
+      const arrow = () => view.el.querySelector<HTMLButtonElement>('header button[aria-label="Back"]');
+      const go = async (to: string, replaceUrl = false) => {
+        await router.navigateByUrl(to, { replaceUrl });
+        await view.settle();
+      };
+      const back = async (expected: string) => {
+        arrow()!.click();
+        await vi.waitFor(() => expect(router.url).toBe(expected));
+        await view.settle();
+        expect(TestBed.inject(Location).path()).toBe(expected);
+      };
+      return { arrow, go, back, settle: view.settle };
+    }
+
+    it('shows only on pages that have somewhere to go back to', async () => {
+      const { arrow, go } = await open('/games');
+      expect(arrow()).toBeNull();
+      await go('/games/1');
+      expect(arrow()).not.toBeNull();
+      await go('/games/p/1');
+      expect(arrow()).not.toBeNull();
+      await go('/games');
+      expect(arrow()).toBeNull();
+    });
+
+    it('returns through the pages that were opened, keeping their query', async () => {
+      const { go, back } = await open('/games');
+      await go('/games?q=casc', true);
+      await go('/games/1');
+      await go('/games/2');
+      await back('/games/1');
+      await back('/games?q=casc');
+    });
+
+    it('goes to the games screen when the page was opened directly', async () => {
+      const { back } = await open('/games/1');
+      await back('/games');
+    });
+
+    it('still goes to the games screen after returning to a page that was opened directly', async () => {
+      const { go, back } = await open('/games/1');
+      await go('/games/2');
+      await back('/games/1');
+      await back('/games');
+    });
+
+    it('does not count a page that replaced the first one', async () => {
+      const { go, back } = await open('/games');
+      await go('/games/1', true);
+      await back('/games');
+    });
   });
 
   it('shows the login banner with the waiting count when the session expired', async () => {

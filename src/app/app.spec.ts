@@ -1,10 +1,11 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, TitleStrategy, provideRouter } from '@angular/router';
 
 import { App } from './app';
 import { routes } from './app.routes';
 import { AuthService } from './services/auth.service';
+import { PageTitle } from './shell/page-title';
 import { LogoutService } from './sync/logout.service';
 import { SyncEngine } from './sync/sync-engine';
 
@@ -18,6 +19,7 @@ describe('App', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes),
+        { provide: TitleStrategy, useExisting: PageTitle },
         {
           provide: AuthService,
           useValue: {
@@ -68,11 +70,35 @@ describe('App', () => {
     });
   }
 
+  it('opens a game inside the frame, with Games as the current tab', async () => {
+    authenticated.set(true);
+    const el = await open('/games/295947');
+    expect(TestBed.inject(Router).url).toBe('/games/295947');
+    expect(el.querySelector('app-shell main app-game-page')).not.toBeNull();
+    expect(el.querySelector('nav a[href="/games"]')!.getAttribute('aria-current')).toBe('page');
+  });
+
+  for (const url of ['/games/abc', '/games/0', '/games/-1', '/games/1.5', '/games/1e3', '/games/99999999999999999999']) {
+    it(`sends ${url}, which is no game ID, to the games screen`, async () => {
+      authenticated.set(true);
+      const el = await open(url);
+      expect(TestBed.inject(Router).url).toBe('/games');
+      expect(el.querySelector('app-game-page')).toBeNull();
+    });
+  }
+
+  it('leaves placeholder addresses to their own route', async () => {
+    authenticated.set(true);
+    const el = await open('/games/p/123');
+    expect(el.querySelector('app-game-page')).toBeNull();
+  });
+
   it('names the browser tab after the screen, also after leaving the frame', async () => {
     authenticated.set(true);
     await open('/games');
     expect(document.title).toBe('Games');
     await TestBed.inject(Router).navigateByUrl('/login');
+    TestBed.tick();
     expect(document.title).toBe('Log in');
   });
 
@@ -84,7 +110,7 @@ describe('App', () => {
 
   it('loads every screen lazily, to keep the first download small', () => {
     const screens = routes.flatMap(route => route.children ?? [route]).filter(route => route.redirectTo === undefined);
-    expect(screens.map(route => route.path)).toEqual(expect.arrayContaining(['login', 'register', 'games']));
+    expect(screens.map(route => route.path)).toEqual(expect.arrayContaining(['login', 'register', 'games', 'games/:bggId']));
     for (const screen of screens) {
       expect(screen.component).toBeUndefined();
       expect(screen.loadComponent).toBeDefined();

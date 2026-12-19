@@ -1,7 +1,15 @@
-import { Routes } from '@angular/router';
+import { CanMatchFn, Routes } from '@angular/router';
 import { authGuard } from './services/auth.guard';
 import { ShellComponent } from './shell/shell';
 
+/** Addresses without a BoardGameGeek ID fall through to the redirect at the end. */
+const hasGameId: CanMatchFn = (_route, segments) => {
+  const id = segments[1].path;
+  return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
+};
+
+// `data.back` puts a back arrow in the frame's header. Its value is where the arrow leads when the
+// page was opened directly; otherwise it leads to the previous page.
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./login/login').then(m => m.LoginComponent), title: 'Log in' },
   { path: 'register', loadComponent: () => import('./register/register').then(m => m.RegisterComponent), title: 'Create account' },
@@ -14,6 +22,13 @@ export const routes: Routes = [
         path: 'games',
         loadComponent: () => import('./games/search/search').then(m => m.SearchComponent),
         title: 'Games',
+      },
+      {
+        path: 'games/:bggId',
+        canMatch: [hasGameId],
+        loadComponent: () => import('./games/game-page/game-page').then(m => m.GamePageComponent),
+        title: 'Game',
+        data: { back: '/games' },
       },
       // In here, because the frame's own empty path would otherwise match '/' first.
       { path: '', redirectTo: '/games', pathMatch: 'full' },

@@ -1,0 +1,100 @@
+@if (game(); as game) {
+  <div class="nav:grid nav:grid-cols-2 nav:items-start nav:gap-7">
+    <div
+      class="mb-2 grid h-[200px] place-items-center overflow-hidden rounded-[14px] nav:sticky nav:top-[74px] nav:mb-0 nav:h-[300px]
+             bg-white text-gray-400 dark:bg-gray-800 dark:text-gray-500">
+      <!-- Tracked, so one game's picture never stays up while the next one's loads. -->
+      @for (url of picture(); track url) {
+        <img alt="" [src]="url" (error)="imageFailed(url)" class="size-full min-h-0 object-contain" />
+      } @empty {
+        <i class="fa-solid fa-dice text-[44px]" aria-hidden="true"></i>
+      }
+    </div>
+
+    <div class="min-w-0">
+      <p class="text-2xl font-extrabold wrap-anywhere">
+        {{ game.name }}
+        @if (game.year !== null) {
+          <span class="font-normal text-gray-500 dark:text-gray-400">{{ game.year }}</span>
+        }
+      </p>
+
+      @if (facts().length > 0) {
+        <dl class="my-3.5 grid grid-cols-2 gap-2.5">
+          @for (fact of facts(); track fact.label) {
+            <div class="rounded-xl border px-3 py-2.5 border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+              <dt class="text-xs text-gray-500 dark:text-gray-400">{{ fact.label }}</dt>
+              <dd class="text-base font-bold">
+                {{ fact.value }}
+                @if (fact.note) {
+                  <span class="text-[13px] font-normal text-gray-500 dark:text-gray-400">{{ fact.note }}</span>
+                }
+              </dd>
+            </div>
+          }
+        </dl>
+      }
+
+      @if (game.description) {
+        <p class="my-3.5 text-[13px] leading-[1.6] whitespace-pre-line wrap-anywhere">{{ game.description }}</p>
+      }
+
+      @for (list of links(); track list.heading) {
+        <h2 class="mt-[18px] mb-2 text-[13px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+          {{ list.heading }}
+        </h2>
+        <ul class="rounded-[14px] border px-3.5 border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+          @for (ref of list.games; track ref.bggId) {
+            <li class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
+              <a
+                [routerLink]="['/games', ref.bggId]"
+                class="flex min-h-11 items-center py-2.5 font-semibold wrap-anywhere text-blue-600 dark:text-blue-400"
+                ><span class="min-w-0">{{ ref.name }}</span></a
+              >
+            </li>
+          }
+        </ul>
+      }
+
+      <div class="mt-4 flex flex-wrap items-center justify-center">
+        <a
+          [href]="'https://boardgamegeek.com/boardgame/' + game.bggId"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex min-h-11 items-center px-3 text-xs text-blue-600 dark:text-blue-400"
+          >View on BoardGameGeek</a
+        >
+        <app-bgg-credit />
+      </div>
+    </div>
+  </div>
+} @else if (game() === null) {
+  <div
+    class="mt-[30px] rounded-[14px] border border-dashed px-4 py-[26px] text-center
+           border-gray-300 text-gray-500 dark:border-gray-700 dark:text-gray-400">
+    @if (online()) {
+      <p role="status">This game couldn't be loaded.</p>
+      <button
+        type="button"
+        (click)="retry()"
+        class="mt-3.5 min-h-12 w-full cursor-pointer rounded-xl px-4 py-3 font-semibold
+               bg-blue-600 text-white hover:bg-blue-700">
+        Try again
+      </button>
+    } @else {
+      <i class="fa-solid fa-cloud text-xl" aria-hidden="true"></i>
+      <p role="status" class="mt-2">This game isn't available offline yet.</p>
+    }
+    <a
+      routerLink="/games"
+      class="mt-3.5 flex min-h-12 w-full items-center justify-center rounded-xl border px-4 py-3 font-semibold
+             border-gray-200 bg-white text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+      >Back to search</a
+    >
+  </div>
+} @else {
+  <p role="status" class="mt-[30px] text-center text-2xl text-gray-500 dark:text-gray-400">
+    <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+    <span class="sr-only">Loading the game</span>
+  </p>
+}

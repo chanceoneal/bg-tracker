@@ -28,6 +28,15 @@
   <div class="flex min-w-0 flex-1 flex-col">
     <header class="sticky top-0 z-20 bg-gray-100 pt-[env(safe-area-inset-top)] dark:bg-gray-900">
       <div class="relative flex items-center gap-1 pl-4 pr-2.5 pt-2 pb-1 nav:px-8 nav:pt-[22px] nav:pb-3">
+        @if (backFallback(); as fallback) {
+          <button
+            type="button"
+            aria-label="Back"
+            (click)="backNavigation.back(fallback)"
+            class="-my-1 -ml-3 grid size-11 flex-none cursor-pointer place-items-center text-lg text-blue-600 dark:text-blue-400">
+            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+          </button>
+        }
         <h1 class="min-w-0 flex-1 truncate text-xl font-bold nav:text-2xl">{{ title() }}</h1>
         <app-sync-status class="nav:hidden" />
         <app-account-menu class="nav:hidden" />

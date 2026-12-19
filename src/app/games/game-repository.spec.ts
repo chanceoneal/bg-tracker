@@ -181,6 +181,17 @@ describe('GameRepository', () => {
     await settle(() => expect(game()?.name).toBe('Late'));
   });
 
+  it('fetches again on retry after a failed fetch, undefined meanwhile', async () => {
+    const game = inContext(() => repo.game(13));
+    await settle(() => http.expectOne('/api/games/13').flush('x', { status: 503, statusText: 'x' }));
+    await settle(() => expect(game()).toBeNull());
+
+    game.retry();
+    expect(game()).toBeUndefined();
+    await settle(() => http.expectOne('/api/games/13').flush({ game: makeGame(13, 'Second try') }));
+    await settle(() => expect(game()?.name).toBe('Second try'));
+  });
+
   it('returns null when a fetched game cannot be stored', async () => {
     vi.spyOn(dbs.current().games, 'bulkPut').mockRejectedValue(new Error('quota'));
     const game = inContext(() => repo.game(11));

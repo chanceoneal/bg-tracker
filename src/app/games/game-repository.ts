@@ -11,6 +11,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SEEN_LIMIT = 10;
 const MIN_QUERY = 2;
 
+/** A game's value, with a way to fetch again after `null`. */
+export type GameSignal = Signal<CachedGame | null | undefined> & { retry(): void };
+
 /** Game copies, recent views and "seen before" on the device. */
 @Injectable({ providedIn: 'root' })
 export class GameRepository {
@@ -28,21 +31,23 @@ export class GameRepository {
 
   /**
    * `undefined` while the first read or fetch is in progress, `null` when there is no copy and
-   * none can be fetched. Call in an injection context.
+   * none can be fetched. A failed fetch is repeated after a reconnect or `retry()`. Call in an injection context.
    */
-  game(bggId: number): Signal<CachedGame | null | undefined> {
+  game(bggId: number): GameSignal {
     const local = liveSignal<CachedGame | null | undefined>(
       async db => (await db.games.get(bggId)) ?? null,
       undefined,
     );
     // The database a fetch failed for (or couldn't store into); reset when the connection drops.
     const failedDb = signal<AppDb | null>(null);
+    const retries = signal(0);
     let inFlightDb: AppDb | null = null;
 
     effect(() => {
       const copy = local();
       const online = this.network.online();
       const db = this.dbs.db();
+      retries();
       untracked(() => {
         if (!online) {
           failedDb.set(null);
@@ -66,10 +71,16 @@ export class GameRepository {
       });
     });
 
-    return computed(() => {
+    const game = computed(() => {
       const copy = local();
       if (copy !== null) return copy;
       return !this.network.online() || failedDb() === this.dbs.db() ? null : undefined;
+    });
+    return Object.assign(game, {
+      retry: () => {
+        failedDb.set(null);
+        retries.update(n => n + 1);
+      },
     });
   }
 

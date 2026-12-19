@@ -78,7 +78,7 @@ export class Example {
 
 ### Routing
 
-- Routes defined in `app.routes.ts` as a `Routes` array; load every screen with `loadComponent` and give it a `title` (the frame's header shows it)
+- Routes defined in `app.routes.ts` as a `Routes` array; load every screen with `loadComponent` and give it a `title` (the frame's header and the browser tab show it). A screen with a title of its own calls `inject(PageTitle).follow(signal)`; `data: { back: '/games' }` adds a back arrow to the header
 - `provideRouter(routes)` in `app.config.ts`
 - `<router-outlet />` in `app.html` for route content
 - Use `RouterLink` directive for navigation
