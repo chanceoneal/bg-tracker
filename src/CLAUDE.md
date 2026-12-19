@@ -73,9 +73,11 @@ export class Example {
 
 - Save user data with `SyncStore.upsert` / `remove`, which queue the change for the server. Never call `/api/sync` or write a synced Dexie table from a feature.
 - Read with `liveSignal(db => …)`, so screens update when a sync or another tab changes the data.
-- To sync a new table, add it to `SyncedTableName`, `DEVICE_FIELDS` and a new `AppDb` version, and register it on the server (`server/CLAUDE.md`).
+- To sync a new table, add it to `SyncedTableName`, `DEVICE_FIELDS` and a new `AppDb` version, and register it on the server (`server/CLAUDE.md`). In that version's `upgrade()`, delete the `cursor` key from `meta`: an older app version skips records of tables it doesn't know while its cursor moves past them, so only a pull from 0 brings them in.
+- `toLocal` in `sync-engine.ts` drops `userId`. A piece that shows other people's records has to keep it, to tell whose they are. Widening what a user may see also needs a cursor change; see "Sync" in `server/CLAUDE.md`.
+- A change the server refuses is undone on the device and kept in `meta` under `rejections` until the user has opened and closed the sync details. `lastError` is only for failed runs; the next successful run clears it.
 - BoardGameGeek games are cached copies, not synced data: use `GameRepository`.
-- Log out through `LogoutService`, which warns about unsent changes and deletes the device database. `AuthService.logout()` alone does neither.
+- Log out through `LogoutService`, which warns about unsent changes, deletes the device database and always ends logged out; the login page says so if the database couldn't be deleted. `AuthService.logout()` alone does neither.
 - `authenticated` stays true with an expired token, so the app opens offline; check `sessionExpired` for a usable login.
 - `ngsw-config.json` prefetches the app, every lazy chunk and the icon font, and caches `/img/bgg/`. It doesn't cache `/api`.
 
@@ -116,5 +118,5 @@ export class Example {
 - **inject() over constructor** — use `inject()` function for dependency injection
 - **Tailwind for everything** — no custom CSS unless absolutely necessary
 - **Dark mode first** — every component must support both light and dark themes
-- **Feature-based folders** — group by feature (e.g., `auth/`, `collection/`, `plays/`)
+- **Feature-based folders** — group by feature (e.g., `games/`, `sync/`, `login/`)
 - **Co-located files** — `.ts`, `.html`, `.css` in the same folder per component

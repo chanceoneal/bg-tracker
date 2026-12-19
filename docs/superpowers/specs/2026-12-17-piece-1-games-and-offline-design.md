@@ -150,7 +150,7 @@ Later pieces widen the visibility filter, for example to friends' collections or
 | `recentGames` | `bggId` and `viewedAt`, used to rank "Seen before" in search |
 | `placeholder_games` | Synced records |
 | `outbox` | `++localSeq`, `mutationId`, `table`, `op`, `record`, `attempts` |
-| `meta` | `cursor`, `lastSyncAt`, `lastError` |
+| `meta` | `cursor`, `lastSyncAt`, `lastError`, `rejections` (refused changes the user hasn't seen yet) |
 
 **Writing:** features call `SyncStore.upsert(table, record)` and `SyncStore.remove(table, id)`. Each call writes the local record and its outbox entry in one Dexie transaction, then schedules a sync two seconds later. Features never call the sync API directly.
 
