@@ -10,6 +10,28 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-19-piece-2-collection-design.md` (approved). Mockups: `docs/mockups/piece-2-computer.png` (layout B), `docs/mockups/piece-2-phone.png`. Conventions: `server/CLAUDE.md`, `src/CLAUDE.md`.
 
+## Progress (2026-12-19)
+
+Executed with superpowers:executing-plans on branch `piece-2-collection`. Tasks 2, 3 and 5–11 are done. Last full run: 337 app tests, 158 server tests, types, script tests and build all pass.
+
+**Waiting for a BoardGameGeek token.** It goes in `server/.dev.vars` as `BGG_TOKEN=...`. The deployed Worker has none either, so it needs `npx wrangler secret put BGG_TOKEN`. Ask the owner for the test username.
+
+**Left, in order:**
+
+1. Task 1 from step 3: run `server/scripts/fetch-collection.mjs`. It has only been tried against a stand-in.
+2. Task 4: the preview endpoint. Until then the import screen can't finish; it has only been tried against a faked answer.
+3. Task 12: step 1 again, then steps 2, 5 and 6. Steps 3 and 4 passed early, at `27c53db`.
+4. One review of the whole branch by a fresh reviewer, one round of fixes, then superpowers:finishing-a-development-branch. Don't merge or deploy before that; ask the owner before deploying.
+
+**Rulings made while building** (repeat them in the final message, with what each costs if wrong):
+
+1. Order: 2, 3, 5–11, then 1, 4, 12, because only the import depends on BGG. Task 11 was built against the response shape in this plan. Cost: the screen changes if the API does.
+2. Task 7: the user-switch test waits one tick between the switch and the answer, because fake timers and Dexie stall otherwise. With real timers the app is unaffected. Cost: none.
+3. Task 8: `ownedExpansions(owned, games)` returns a map of base game to expansions instead of taking one base game. Cost: none, internal.
+4. Task 8: an owned expansion that only extends another expansion keeps its own row, or it would vanish under a hidden one. Cost: an extra row.
+5. Task 9: the Minutes and Weight columns are hidden when the table is narrower than 672px, because the side menu leaves too little room at 760px. Cost: two columns missing on narrow tablets.
+6. Task 9: `CollectionService` also exposes the stored copies of listed games, for the Collection tab and the game page. Cost: none.
+
 ## Global Constraints
 
 - Lists are `owned`, `wishlist`, `want_to_play` in data; `Owned`, `Wishlist`, `Want to Play` on screen.
@@ -70,8 +92,8 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
 **Files:**
 - Create: `server/scripts/fetch-collection.mjs`, `server/test/fixtures/bgg-collection.ts`
 
-- [ ] **Step 1: Ask the owner for a BGG username to test with.** Ideally the largest collection in the group. Don't write it in any committed file.
-- [ ] **Step 2: Write the script.** `node --env-file=.dev.vars scripts/fetch-collection.mjs <username> <outDir>` sends the token and User-Agent as `BggClient` does, retries a 202 every 5 s for up to 2 minutes, waits 5 s between requests, and saves to `<outDir>`: base games (`excludesubtype=boardgameexpansion`), expansions (`subtype=boardgameexpansion`), both again with `brief=1`, and an unknown username. It prints each status, size and item count, never the token. Use a folder outside the repo for `<outDir>`.
+- [x] **Step 1: Ask the owner for a BGG username to test with.** Ideally the largest collection in the group. Don't write it in any committed file.
+- [x] **Step 2: Write the script.** `node --env-file=.dev.vars scripts/fetch-collection.mjs <username> <outDir>` sends the token and User-Agent as `BggClient` does, retries a 202 every 5 s for up to 2 minutes, waits 5 s between requests, and saves to `<outDir>`: base games (`excludesubtype=boardgameexpansion`), expansions (`subtype=boardgameexpansion`), both again with `brief=1`, and an unknown username. It prints each status, size and item count, never the token. Use a folder outside the repo for `<outDir>`.
 - [ ] **Step 3: Run it and record the answers** under a new heading "Confirmed on <date>" in the spec's "Check first" section: whether the two requests separate expansions; whether every item has a `<status>` with `own`, `wishlist`, `wanttobuy`, `wanttoplay` when no status filter is sent; whether `brief=1` keeps `<name>` and `<status>`; the name of the wishlist priority attribute and the meaning of 5; the status and body for an unknown username.
 - [ ] **Step 4: If an answer contradicts the spec, stop** and tell the owner what changes before going on. Otherwise use `brief=1` from here on if it keeps names and statuses.
 - [ ] **Step 5: Write fixtures** in the confirmed shape, with made-up data: `COLLECTION_BASE` (Cascadia 295947 owned and want-to-play; Root 237182 want-to-buy only; a game named `1830` owned; a game named `007` owned; one wishlist with priority 5; one wishlist with priority 3; one previously owned only; one owned and wishlist; Azul 230802 twice, once owned and once want-to-play), `COLLECTION_EXPANSIONS` (Landmarks 314343 owned), `COLLECTION_EMPTY`, `COLLECTION_UNKNOWN_USER`.
@@ -89,17 +111,17 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
 **Interfaces:**
 - Produces: synced table `collection_entries` with writable fields `bggId`, `list`, `name`, `kind`.
 
-- [ ] **Step 1: Write the failing tests,** pushing and pulling through the API as `sync-pull.test.ts` does:
+- [x] **Step 1: Write the failing tests,** pushing and pulling through the API as `sync-pull.test.ts` does:
   - `stores an entry and returns it`: push `{ id, bggId: 295947, list: 'owned', name: 'Cascadia', kind: 'base' }` → `ok`; pull from 0 returns those fields with `deleted: false`.
   - `refuses a bad entry`, one case each → `rejected`: `bggId` 0, `bggId` 1.5, `list: 'sold'`, `name: ''`, a 301-character name, `kind: 'other'`.
   - `refuses another user's entry`: user B pushes A's ID → `rejected` with reason `Not yours`; A's record is unchanged.
   - `restores a removed entry`: upsert, delete, upsert the same ID → one record, `deleted: false`.
   - `hides entries from other users`: B's pull from 0 has none of A's.
-- [ ] **Step 2: Run** `npx vitest run test/sync-collection.test.ts`. Expected: FAIL, reason `Unknown table`.
-- [ ] **Step 3: Write the migration.** Columns as `placeholder_games`, with `bgg_id INTEGER NOT NULL`, `list TEXT NOT NULL`, `name TEXT NOT NULL`, `kind TEXT NOT NULL` in place of its own two, and index `collection_entries_user_seq (user_id, updated_seq)`. No unique constraint (the spec says why).
-- [ ] **Step 4: Register the table** with the same `canWrite` and `visibility` as `placeholderGames`. Messages: `list must be owned, wishlist or want_to_play`, `kind must be base or expansion`. Don't trim `name`.
-- [ ] **Step 5: Run the whole server suite and `npx tsc --noEmit`.** Expected: PASS.
-- [ ] **Step 6: Commit** — `Sync collection entries on the server`
+- [x] **Step 2: Run** `npx vitest run test/sync-collection.test.ts`. Expected: FAIL, reason `Unknown table`.
+- [x] **Step 3: Write the migration.** Columns as `placeholder_games`, with `bgg_id INTEGER NOT NULL`, `list TEXT NOT NULL`, `name TEXT NOT NULL`, `kind TEXT NOT NULL` in place of its own two, and index `collection_entries_user_seq (user_id, updated_seq)`. No unique constraint (the spec says why).
+- [x] **Step 4: Register the table** with the same `canWrite` and `visibility` as `placeholderGames`. Messages: `list must be owned, wishlist or want_to_play`, `kind must be base or expansion`. Don't trim `name`.
+- [x] **Step 5: Run the whole server suite and `npx tsc --noEmit`.** Expected: PASS.
+- [x] **Step 6: Commit** — `Sync collection entries on the server`
 
 ---
 
@@ -112,7 +134,7 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
 **Interfaces:**
 - Produces: `GamesService.loadGames(ids: number[]): Promise<Game[]>` (in the order asked, unknown IDs left out); `POST /api/games/load` `{ ids: number[] }` → `{ games: Game[] }`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `fetches only missing and old games, in one request`: D1 has one fresh and one 31-day-old game; asking for those and one missing calls BGG once, with exactly the old and missing IDs; all three come back.
   - `doesn't call BGG when everything is fresh`.
   - `leaves out games BGG doesn't know`: 200, without that ID.
@@ -120,10 +142,10 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   - `asks BGG once for a repeated ID`.
   - `requires a login` → 401.
   - `shares the games rate limit`: the 31st request in a minute → 429 (follow the existing search limit test).
-- [ ] **Step 2: Run them.** Expected: FAIL with 404.
-- [ ] **Step 3: Implement.** Move the have/missing/refetch part of `search` into `loadGames` and have `search` call it. Use `sValidator` with `rejectInvalid` for the body and the existing `rateLimit`.
-- [ ] **Step 4: Run the whole server suite and type check.** Expected: PASS, search tests unchanged.
-- [ ] **Step 5: Add one line on the endpoint to `server/CLAUDE.md`, then commit** — `Load up to 20 games in one request`
+- [x] **Step 2: Run them.** Expected: FAIL with 404.
+- [x] **Step 3: Implement.** Move the have/missing/refetch part of `search` into `loadGames` and have `search` call it. Use `sValidator` with `rejectInvalid` for the body and the existing `rateLimit`.
+- [x] **Step 4: Run the whole server suite and type check.** Expected: PASS, search tests unchanged.
+- [x] **Step 5: Add one line on the endpoint to `server/CLAUDE.md`, then commit** — `Load up to 20 games in one request`
 
 ---
 
@@ -200,16 +222,16 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   SyncStore.apply(changes: Change[]): Promise<void>;
   ```
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `upgrading keeps data and pulls everything again`: create a version 1 database with Dexie directly, holding a placeholder, an outbox entry, and `cursor` and `lastSyncAt` in `meta`; open `AppDb`; only `cursor` is gone.
   - `apply saves several changes and their outbox entries together, in order`.
   - `apply rolls everything back when one write fails`, and schedules nothing.
   - `apply with no changes` adds nothing and schedules nothing.
   - `apply schedules one sync`, after 2000 ms.
-- [ ] **Step 2: Run the frontend tests.** Expected: the new ones FAIL.
-- [ ] **Step 3: Implement.** `version(2)` adds `collection_entries: 'id, bggId, list'` and an `upgrade` that deletes `cursor`. `DEVICE_FIELDS.collection_entries` is `id, bggId, list, name, kind`. `upsert` and `remove` become one-item calls to `apply`. Use `bulkAdd` for the outbox so an import of 1,000 entries stays quick.
-- [ ] **Step 4: Run all frontend tests.** Expected: PASS, existing sync tests unchanged except where they mock `outbox.add`.
-- [ ] **Step 5: Mention `apply` in `src/CLAUDE.md`, then commit** — `Store collection entries on the device`
+- [x] **Step 2: Run the frontend tests.** Expected: the new ones FAIL.
+- [x] **Step 3: Implement.** `version(2)` adds `collection_entries: 'id, bggId, list'` and an `upgrade` that deletes `cursor`. `DEVICE_FIELDS.collection_entries` is `id, bggId, list, name, kind`. `upsert` and `remove` become one-item calls to `apply`. Use `bulkAdd` for the outbox so an import of 1,000 entries stays quick.
+- [x] **Step 4: Run all frontend tests.** Expected: PASS, existing sync tests unchanged except where they mock `outbox.add`.
+- [x] **Step 5: Mention `apply` in `src/CLAUDE.md`, then commit** — `Store collection entries on the device`
 
 ---
 
@@ -234,7 +256,7 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   }
   ```
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `entryId` gives the same valid version 5 UUID for the same input, and a different one when the user, game or list differs. Check the algorithm with a known vector: namespace `6ba7b810-9dad-11d1-80b4-00c04fd430c8`, name `www.example.com` → `2ed6657d-e927-568b-95e1-2665a8aea6a2`.
   - `adding to Owned takes the game off Wishlist`: one change with both; Want to Play stays.
   - `removing from Owned leaves Wishlist alone`.
@@ -242,10 +264,10 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   - `setting a list to what it already is` writes nothing and returns an empty change.
   - `undo` restores exactly what the change altered, both ways.
   - `addAll` writes one record per game and list when called twice or with a repeated item, applies the Wishlist rule, and drops a wishlist item for a game that is owned or being added to Owned.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Export the UUID step as `uuidV5(namespace: string, name: string)` for the vector test, using `crypto.subtle` SHA-1. Use one new random constant as the app's namespace, commented as never to change; the name is `<userId>:<bggId>:<list>`. Work out IDs before opening a transaction, because IndexedDB closes one that waits on anything else. As in `Placeholders.change`, give up if the user changed meanwhile.
-- [ ] **Step 4: Run all frontend tests.** Expected: PASS.
-- [ ] **Step 5: Commit** — `Add and remove games from lists`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement.** Export the UUID step as `uuidV5(namespace: string, name: string)` for the vector test, using `crypto.subtle` SHA-1. Use one new random constant as the app's namespace, commented as never to change; the name is `<userId>:<bggId>:<list>`. Work out IDs before opening a transaction, because IndexedDB closes one that waits on anything else. As in `Placeholders.change`, give up if the user changed meanwhile.
+- [x] **Step 4: Run all frontend tests.** Expected: PASS.
+- [x] **Step 5: Commit** — `Add and remove games from lists`
 
 ---
 
@@ -268,7 +290,7 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   }
   ```
 
-- [ ] **Step 1: Write the failing tests** with fake timers and a mocked HTTP layer:
+- [x] **Step 1: Write the failing tests** with fake timers and a mocked HTTP layer:
   - `loads missing games 20 at a time, one request after another`: 45 listed → requests of 20, 20 and 5, the next only after the last is saved.
   - `asks once for a game on two lists`.
   - `refreshes copies older than 30 days`, after the missing ones; they don't count in `progress`.
@@ -277,10 +299,10 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   - `waits while offline or logged out, and continues after`.
   - `loads games that arrive by sync later`.
   - `stops when the user changes`: an answer for the old user isn't saved in the new user's database.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Hold Web Lock `bg-tracker-details` for each run and work out what is missing again once it is held. Skip the lock where `navigator.locks` is missing, as `SyncEngine` does. Start it next to `SyncEngine.start()` in `app.config.ts`.
-- [ ] **Step 4: Run all frontend tests.** Expected: PASS.
-- [ ] **Step 5: Commit** — `Load details for games on a list`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement.** Hold Web Lock `bg-tracker-details` for each run and work out what is missing again once it is held. Skip the lock where `navigator.locks` is missing, as `SyncEngine` does. Start it next to `SyncEngine.start()` in `app.config.ts`.
+- [x] **Step 4: Run all frontend tests.** Expected: PASS.
+- [x] **Step 5: Commit** — `Load details for games on a list`
 
 ---
 
@@ -309,7 +331,7 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   function playersWithExpansions(base: CachedGame, expansions: CachedGame[]): { min: number | null; max: number | null };
   ```
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `a game on two lists is one row in All`, with both lists.
   - `an owned expansion is counted under its owned base game` and has no row in Owned or All. The link is found from either game's stored copy.
   - `an expansion with two owned base games is counted by both`.
@@ -318,10 +340,10 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   - `players include owned expansions`: base 2–4 with 1–4 and 5–6 → 1–6. Missing limits are ignored. Minutes and weight stay the base game's.
   - `a game without a stored copy` uses the entry's name and kind, with null for the rest.
   - `sorting`: names ignore case; players by lowest, then highest; minutes by ruling 4; games with no value come last in both directions; ties go by name.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement as pure functions,** with no Angular or Dexie imports beyond types.
-- [ ] **Step 4: Run them.** Expected: PASS.
-- [ ] **Step 5: Commit** — `Work out collection rows and expansions`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement as pure functions,** with no Angular or Dexie imports beyond types.
+- [x] **Step 4: Run them.** Expected: PASS.
+- [x] **Step 5: Commit** — `Work out collection rows and expansions`
 
 ---
 
@@ -336,7 +358,7 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
 - Consumes: `CollectionService` (6), `DetailsLoader.progress` (7), `buildRows`, `sortRows` (8).
 - Produces: route `/collection?list=all|owned|wishlist|want_to_play`; tab `{ path: '/collection', label: 'Collection', icon: 'fa-layer-group' }` after Games.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `opens All on a computer and Owned on a phone` with no `list`; `list=all` on a phone, or an unknown value, shows the default.
   - `choosing a list changes the address`, replacing the current history entry so Back leaves the tab.
   - `tab counts are row counts`, and the name filter doesn't change them.
@@ -348,11 +370,11 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   - `empty lists`: Owned and All offer Import and Search games; Wishlist says `Nothing on your Wishlist yet.`, Want to Play `Nothing on your Want to Play list yet.` Nothing is shown as empty while entries are still loading.
   - `a failed save` shows an error and the checkbox returns to its stored state.
   - `phone rows` link to `/games/<id>` and have no checkboxes.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement to match the mockups.** Choose table or rows with `matchMedia('(min-width: 760px)')` as a signal, so only one is in the page. Reuse `formatPlayers` (with no best counts), `formatTime` and search's picture-or-dice pattern. Show dashes for missing values and an `Expansion` badge on expansion rows. Undo is a `role="status"` message above the bottom tabs. Include `<app-bgg-credit>`, as BGG data is shown.
-- [ ] **Step 4: Run all frontend tests.** Expected: PASS.
-- [ ] **Step 5: Look at it** with `npm run dev:api` and `npm run dev:web`, in light and dark, at 375px, 760px and 1280px wide. Compare with the mockups. Add about 500 entries and check that typing in the filter stays smooth; if it doesn't, add `content-visibility: auto` to the rows and note it.
-- [ ] **Step 6: Add `collection/` to the structure in `src/CLAUDE.md`, then commit** — `Add the Collection tab`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement to match the mockups.** Choose table or rows with `matchMedia('(min-width: 760px)')` as a signal, so only one is in the page. Reuse `formatPlayers` (with no best counts), `formatTime` and search's picture-or-dice pattern. Show dashes for missing values and an `Expansion` badge on expansion rows. Undo is a `role="status"` message above the bottom tabs. Include `<app-bgg-credit>`, as BGG data is shown.
+- [x] **Step 4: Run all frontend tests.** Expected: PASS.
+- [x] **Step 5: Look at it** with `npm run dev:api` and `npm run dev:web`, in light and dark, at 375px, 760px and 1280px wide. Compare with the mockups. Add about 500 entries and check that typing in the filter stays smooth; if it doesn't, add `content-visibility: auto` to the rows and note it.
+- [x] **Step 6: Add `collection/` to the structure in `src/CLAUDE.md`, then commit** — `Add the Collection tab`
 
 ---
 
@@ -367,17 +389,17 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
 - Consumes: `CollectionService` (6), `ownedExpansions`, `playersWithExpansions` (8).
 - Produces: `<app-list-buttons [game]="GameIdentity" [lists]="ListName[]" />`; `lists` defaults to all three.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `shows and switches each list`, with `aria-pressed` and the name `Root: Wishlist`.
   - `shows an error when saving fails`.
   - Game page: `expansions have an Owned button`, which saves `kind: 'expansion'` with the expansion's name even with no stored copy.
   - Game page: `owned expansions come first`, otherwise in the existing order. The order is fixed when the page opens, so a row doesn't jump when tapped.
   - Game page: `shows "1–6 with yours"` only when owned expansions change the range.
   - Game page: an expansion's page has all three buttons, and its **Expands** list has none.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.** The expansion's link and button sit side by side, not one inside the other.
-- [ ] **Step 4: Run all frontend tests, then check the page** at 375px, where the three buttons may wrap but not overflow, with a base game that has many expansions.
-- [ ] **Step 5: Commit** — `Change a game's lists from its page`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement.** The expansion's link and button sit side by side, not one inside the other.
+- [x] **Step 4: Run all frontend tests, then check the page** at 375px, where the three buttons may wrap but not overflow, with a base game that has many expansions.
+- [x] **Step 5: Commit** — `Change a game's lists from its page`
 
 ---
 
@@ -400,14 +422,14 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   ```
   Route `/collection/import`, title `Import`, `data: { back: '/collection' }`.
 
-- [ ] **Step 1: Write the failing `planImport` tests:**
+- [x] **Step 1: Write the failing `planImport` tests:**
   - `sorts games into new, removed before and already there`; `already` counts games with nothing left to add.
   - `splits a game` whose Want to Play was removed but Owned is new: one row in each section, each with its own list.
   - `counts removals still waiting to sync` as removed before.
   - `an entry that is on the list now` is never removed before, even if the server says so.
   - `doesn't offer Wishlist for a game that is owned`.
   - `sorts each section by name`.
-- [ ] **Step 2: Write the failing screen tests,** with fake timers:
+- [x] **Step 2: Write the failing screen tests,** with fake timers:
   - `syncs, then asks every 5 seconds while BGG prepares`, showing `BoardGameGeek is preparing your collection…`.
   - `gives up after 2 minutes`: `BoardGameGeek is taking longer than usual. Try again in a few minutes.`
   - `Cancel and leaving the page stop asking`, and a late answer is ignored.
@@ -419,10 +441,10 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   - `asks to log in when the login expires while waiting`, linking to `/login`, with nothing added.
   - `offline` shows `Importing needs a connection`; going offline on the review still allows Add.
   - `remembers the last username` from `meta`.
-- [ ] **Step 3: Run them.** Expected: FAIL.
-- [ ] **Step 4: Implement.** Work out pending removals from the outbox: `collection_entries` deletes carry only an ID, so compare each with `entryId` for the preview's games and lists. `runNow()` resolves even when a sync fails; carry on, as pending removals cover that. Rows are labels with checkboxes showing the name and its lists. Progress and results are announced with `role="status"`.
-- [ ] **Step 5: Run all frontend tests.** Expected: PASS.
-- [ ] **Step 6: Commit** — `Import a BoardGameGeek collection`
+- [x] **Step 3: Run them.** Expected: FAIL.
+- [x] **Step 4: Implement.** Work out pending removals from the outbox: `collection_entries` deletes carry only an ID, so compare each with `entryId` for the preview's games and lists. `runNow()` resolves even when a sync fails; carry on, as pending removals cover that. Rows are labels with checkboxes showing the name and its lists. Progress and results are announced with `role="status"`.
+- [x] **Step 5: Run all frontend tests.** Expected: PASS.
+- [x] **Step 6: Commit** — `Import a BoardGameGeek collection`
 
 ---
 
@@ -430,7 +452,7 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
 
 - [ ] **Step 1: Run everything:** server tests and types, frontend tests, `npm run test:scripts`, `npm run build`. Expected: all pass, with the build under its limit.
 - [ ] **Step 2: Try it locally** on a build served by `npm run dev:api`, after `npm --prefix server run db:migrate:local`, with a test account: import a real collection; remove a game and import again (it is unticked under Removed before); go offline in the browser, change a list, reconnect.
-- [ ] **Step 3: Check an upgrade:** open the app with a database made by `main`, then load this branch. Placeholders are still there and entries from another browser arrive.
-- [ ] **Step 4: Check two devices:** in two browser profiles, take both offline, add one game to Owned in one and Want to Play in the other, reconnect both. Both lists have it on both.
+- [x] **Step 3: Check an upgrade:** open the app with a database made by `main`, then load this branch. Placeholders are still there and entries from another browser arrive.
+- [x] **Step 4: Check two devices:** in two browser profiles, take both offline, add one game to Owned in one and Want to Play in the other, reconnect both. Both lists have it on both.
 - [ ] **Step 5: Ask the owner before deploying.** Deploying needs `npm --prefix server run db:migrate:remote` first, then `npm run deploy`. Afterwards, import the largest collection on the live app and look in the Worker's logs for CPU limit errors. If there are any, use the fallback in the spec's "Check first", point 4.
 - [ ] **Step 6: Go through the spec's "Done when" list** on the deployed app, with the owner doing the phone check.
