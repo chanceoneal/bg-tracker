@@ -38,6 +38,25 @@ describe('appConfig sync wiring', () => {
     return undefined;
   }
 
+  async function settleStartupRun(): Promise<void> {
+    const http = TestBed.inject(HttpTestingController);
+    for (let i = 0; i < 100; i++) {
+      const [pull] = http.match(req => req.url === '/api/sync/pull');
+      if (pull) {
+        pull.flush({ changes: {}, cursor: 0, hasMore: false });
+        break;
+      }
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      await new Promise(resolve => realSetTimeout(resolve, 0));
+    }
+    for (let i = 0; i < 20; i++) {
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      await new Promise(resolve => realSetTimeout(resolve, 0));
+    }
+  }
+
   for (const [label, order] of [
     ['store first', [SyncStore, SyncEngine]],
     ['engine first', [SyncEngine, SyncStore]],
@@ -45,6 +64,8 @@ describe('appConfig sync wiring', () => {
     it(`pushes a write after two seconds (${label})`, async () => {
       for (const token of order) TestBed.inject<unknown>(token);
       const store = TestBed.inject(SyncStore);
+      // The app initializer starts a sync at login; let it finish so it can't swallow the write's push.
+      await settleStartupRun();
       await store.upsert('placeholder_games', { id: 'p1', name: 'One', matchedBggId: null });
 
       await vi.advanceTimersByTimeAsync(1999);
