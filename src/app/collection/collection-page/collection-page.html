@@ -1,0 +1,209 @@
+<div class="flex flex-col gap-3 nav:flex-row nav:flex-wrap nav:items-center">
+  <div
+    role="group"
+    aria-label="Lists"
+    class="flex gap-[3px] rounded-[10px] border p-[3px] nav:min-w-[420px] nav:flex-1
+           border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+    @for (tab of tabs(); track tab.view) {
+      <button
+        type="button"
+        [attr.aria-pressed]="tab.view === view()"
+        (click)="open(tab.view)"
+        class="min-h-11 flex-1 cursor-pointer rounded-[7px] px-1 text-[13px]"
+        [class]="
+          tab.view === view() ? 'bg-blue-600 font-semibold text-white' : 'text-gray-500 dark:text-gray-400'
+        ">
+        {{ tab.label }}
+        @if (tab.count !== undefined) {
+          · {{ tab.count }}
+        }
+      </button>
+    }
+  </div>
+  <div class="flex gap-3">
+    <!-- 16px text: iPhone Safari zooms in on anything smaller. -->
+    <input
+      type="search"
+      aria-label="Filter by name"
+      placeholder="Filter by name"
+      autocomplete="off"
+      [value]="filter()"
+      (input)="filter.set($any($event.target).value)"
+      class="min-h-11 min-w-0 flex-1 rounded-xl border px-3 text-base outline-none focus:ring-2 focus:ring-blue-500 nav:w-[210px]
+             border-gray-200 bg-white placeholder:text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:placeholder:text-gray-400" />
+    <a
+      routerLink="/collection/import"
+      class="flex min-h-11 items-center rounded-xl border px-4 font-semibold
+             border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
+      >Import</a
+    >
+  </div>
+</div>
+
+@if (progress(); as progress) {
+  <p class="mt-3 text-[13px] text-gray-500 dark:text-gray-400">
+    <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+    Loading details · {{ progress.loaded }} of {{ progress.total }}
+  </p>
+}
+
+@if (rows(); as rows) {
+  @if (rows.length === 0) {
+    <div
+      class="mt-4 rounded-[14px] border border-dashed px-4 py-[26px] text-center
+             border-gray-300 text-gray-500 dark:border-gray-700 dark:text-gray-400">
+      @if (emptyList(); as label) {
+        Nothing on your {{ label === 'Want to Play' ? 'Want to Play list' : label }} yet.
+      } @else {
+        <p>No games yet. Import your BoardGameGeek collection, or search for a game and add it from its page.</p>
+        <div class="mt-3.5 flex flex-col gap-2.5 nav:flex-row nav:justify-center">
+          <a
+            routerLink="/collection/import"
+            class="flex min-h-12 items-center justify-center rounded-xl px-6 font-semibold bg-blue-600 text-white hover:bg-blue-700"
+            >Import from BoardGameGeek</a
+          >
+          <a
+            routerLink="/games"
+            class="flex min-h-12 items-center justify-center rounded-xl border px-6 font-semibold
+                   border-gray-200 bg-white text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+            >Search games</a
+          >
+        </div>
+      }
+    </div>
+  } @else if (shown().length === 0) {
+    <p class="mt-6 text-center text-gray-500 dark:text-gray-400 wrap-anywhere">No games match "{{ filter().trim() }}".</p>
+  } @else if (wide()) {
+    <div class="@container mt-3">
+      <table class="w-full border-collapse">
+        <thead class="text-gray-500 dark:text-gray-400">
+          <tr class="border-b border-gray-200 dark:border-gray-700">
+            <th scope="col" class="text-left" [attr.aria-sort]="direction('name')">
+              <ng-container [ngTemplateOutlet]="heading" [ngTemplateOutletContext]="{ key: 'name', label: 'Game' }" />
+            </th>
+            @for (column of columns; track column.key) {
+              <th scope="col" class="text-right" [class]="column.class" [attr.aria-sort]="direction(column.key)">
+                <ng-container [ngTemplateOutlet]="heading" [ngTemplateOutletContext]="{ key: column.key, label: column.label }" />
+              </th>
+            }
+            @for (list of lists; track list.name) {
+              <th scope="col" class="px-1.5 text-center font-semibold">{{ list.label }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of shown(); track row.bggId) {
+            <tr [attr.data-game]="row.name" class="border-b border-gray-200 dark:border-gray-700">
+              <td class="py-1.5 pr-2">
+                <a [routerLink]="['/games', row.bggId]" class="flex min-h-11 items-center gap-2.5">
+                  <ng-container [ngTemplateOutlet]="picture" [ngTemplateOutletContext]="{ row, size: 'size-9' }" />
+                  <span class="min-w-0">
+                    <span class="font-semibold wrap-anywhere">{{ row.name }}</span>
+                    <ng-container [ngTemplateOutlet]="badge" [ngTemplateOutletContext]="{ row }" />
+                    @if (expansions(row); as text) {
+                      <span class="text-[13px] whitespace-nowrap text-gray-500 dark:text-gray-400"> · {{ text }}</span>
+                    }
+                  </span>
+                </a>
+              </td>
+              @for (column of columns; track column.key) {
+                <td class="px-1.5 text-right whitespace-nowrap" [class]="column.class">{{ cell(row, column.key) }}</td>
+              }
+              @for (list of lists; track list.name) {
+                <td class="text-center">
+                  <label class="inline-grid size-11 cursor-pointer place-items-center">
+                    <input
+                      #box
+                      type="checkbox"
+                      [attr.aria-label]="row.name + ': ' + list.label"
+                      [checked]="row.lists.has(list.name)"
+                      (change)="toggle(row, list.name, box)"
+                      class="size-5 cursor-pointer accent-blue-600" />
+                  </label>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <ul class="mt-3 rounded-[14px] border px-3.5 border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+      @for (row of shown(); track row.bggId) {
+        <li [attr.data-game]="row.name" class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
+          <a [routerLink]="['/games', row.bggId]" class="flex items-center gap-3 py-2.5">
+            <ng-container [ngTemplateOutlet]="picture" [ngTemplateOutletContext]="{ row, size: 'size-[46px]' }" />
+            <span class="min-w-0 flex-1">
+              <span class="font-semibold wrap-anywhere">{{ row.name }}</span>
+              <ng-container [ngTemplateOutlet]="badge" [ngTemplateOutletContext]="{ row }" />
+              <span class="mt-0.5 block text-[13px] text-gray-500 dark:text-gray-400">{{ details(row) || '–' }}</span>
+            </span>
+          </a>
+        </li>
+      }
+    </ul>
+  }
+}
+
+<div class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 nav:bottom-4">
+  @if (error(); as message) {
+    <p role="alert" class="mt-3 rounded-[10px] px-3 py-2.5 text-[13px] shadow-lg bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400">
+      {{ message }}
+    </p>
+  }
+  <!-- Always in the page, so screen readers announce what appears in it. -->
+  <div role="status">
+    @if (undoable(); as undoable) {
+      <div
+        class="mx-auto mt-3 flex max-w-md items-center gap-3 rounded-[10px] pl-3.5 shadow-lg
+               bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900">
+        <span class="min-w-0 flex-1 py-2.5 text-[13px] wrap-anywhere">{{ undoable.text }}</span>
+        <button
+          type="button"
+          (click)="undo(undoable.change)"
+          class="min-h-11 cursor-pointer px-3.5 font-semibold text-blue-300 dark:text-blue-700">
+          Undo
+        </button>
+      </div>
+    }
+  </div>
+</div>
+
+<app-bgg-credit class="mt-4" />
+
+<ng-template #heading let-key="key" let-label="label">
+  <button type="button" (click)="sortBy(key)" class="min-h-11 cursor-pointer px-1.5 font-semibold whitespace-nowrap">
+    {{ label }}
+    @if (direction(key); as direction) {
+      <i class="fa-solid text-xs" [class]="direction === 'ascending' ? 'fa-arrow-up' : 'fa-arrow-down'" aria-hidden="true"></i>
+    }
+  </button>
+</ng-template>
+
+<ng-template #badge let-row="row">
+  @if (row.kind === 'expansion') {
+    <span
+      class="ml-1 inline-block rounded-full border px-1.5 text-[11px] font-semibold
+             border-gray-200 bg-gray-50 text-gray-500 dark:border-gray-700 dark:bg-gray-700/50 dark:text-gray-400"
+      >Expansion</span
+    >
+  }
+</ng-template>
+
+<ng-template #picture let-row="row" let-size="size">
+  @if (row.thumbnailUrl && !brokenImages().has(row.thumbnailUrl)) {
+    <img
+      alt=""
+      loading="lazy"
+      [src]="row.thumbnailUrl"
+      (error)="imageFailed(row.thumbnailUrl)"
+      class="flex-none rounded-lg object-cover"
+      [class]="size" />
+  } @else {
+    <span
+      class="grid flex-none place-items-center rounded-lg bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+      [class]="size">
+      <i class="fa-solid fa-dice" aria-hidden="true"></i>
+    </span>
+  }
+</ng-template>

@@ -37,6 +37,11 @@ export const routes: Routes = [
         title: 'Game',
         data: { back: '/games' },
       },
+      {
+        path: 'collection',
+        loadComponent: () => import('./collection/collection-page/collection-page').then(m => m.CollectionPageComponent),
+        title: 'Collection',
+      },
       // In here, because the frame's own empty path would otherwise match '/' first.
       { path: '', redirectTo: '/games', pathMatch: 'full' },
     ],

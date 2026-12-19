@@ -79,13 +79,15 @@ describe('ShellComponent', () => {
     return { ...view, menu, trigger };
   }
 
-  it('shows a Games tab and the router outlet when logged in', async () => {
+  it('shows the tabs and the router outlet when logged in', async () => {
     const { el } = await render();
     const tabs = [...el.querySelectorAll<HTMLAnchorElement>('nav a')];
     // One set for phones (bottom tabs) and one for computers (side menu); CSS shows one of them.
     expect(tabs.map(tab => [tab.textContent!.trim(), tab.getAttribute('href'), tab.getAttribute('aria-current')])).toEqual([
       ['Games', '/games', 'page'],
+      ['Collection', '/collection', null],
       ['Games', '/games', 'page'],
+      ['Collection', '/collection', null],
     ]);
     expect(el.querySelector('main router-outlet')).not.toBeNull();
     expect(el.querySelector('main')!.textContent).toContain('page content');

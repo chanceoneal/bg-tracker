@@ -13,6 +13,7 @@ import { SyncStatusComponent } from './sync-status';
 /** Bottom tabs on phones and the side menu on computers; later pieces append theirs. */
 export const TABS: { path: string; label: string; icon: string }[] = [
   { path: '/games', label: 'Games', icon: 'fa-dice' },
+  { path: '/collection', label: 'Collection', icon: 'fa-layer-group' },
 ];
 
 /**

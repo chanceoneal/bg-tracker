@@ -33,6 +33,7 @@ src/
 │   ├── app.routes.ts         # Route definitions
 │   ├── shell/                # Frame around logged-in screens: header, tabs, side menu, sync status, account menu
 │   ├── games/                # Search, game page, placeholder page; GameRepository (device copies) and Placeholders
+│   ├── collection/           # Owned, Wishlist and Want to Play: CollectionService, DetailsLoader, the Collection tab
 │   ├── sync/                 # Device database, SyncStore, SyncEngine, LogoutService
 │   ├── login/, register/
 │   ├── theme-toggle/         # Dark/light mode toggle
@@ -77,6 +78,7 @@ export class Example {
 - To sync a new table, add it to `SyncedTableName`, `DEVICE_FIELDS` and a new `AppDb` version, and register it on the server (`server/CLAUDE.md`). In that version's `upgrade()`, delete the `cursor` key from `meta`: an older app version skips records of tables it doesn't know while its cursor moves past them, so only a pull from 0 brings them in.
 - `toLocal` in `sync-engine.ts` drops `userId`. A piece that shows other people's records has to keep it, to tell whose they are. Widening what a user may see also needs a cursor change; see "Sync" in `server/CLAUDE.md`.
 - A change the server refuses is undone on the device and kept in `meta` under `rejections` until the user has opened and closed the sync details. `lastError` is only for failed runs; the next successful run clears it.
+- Change lists through `CollectionService`, which keeps owned games off Wishlist. `DetailsLoader` fetches details for listed games the device has no copy of.
 - BoardGameGeek games are cached copies, not synced data: use `GameRepository`.
 - Log out through `LogoutService`, which warns about unsent changes, deletes the device database and always ends logged out; the login page says so if the database couldn't be deleted. `AuthService.logout()` alone does neither.
 - `authenticated` stays true with an expired token, so the app opens offline; check `sessionExpired` for a usable login.
@@ -105,7 +107,7 @@ export class Example {
 - Global styles in `src/styles.css` (Tailwind import + custom variants)
 - Dark mode via `dark:` variant prefix
 - No CSS modules, no SCSS — Tailwind only
-- `nav:` (760px, set in `src/styles.css`) is the one layout breakpoint: bottom tabs below it, side menu from it up
+- `nav:` (760px, set in `src/styles.css`) is the one layout breakpoint: bottom tabs below it, side menu from it up. A wide element can still adapt to its own container (`@2xl:`), as the collection table does
 
 ### API Communication
 

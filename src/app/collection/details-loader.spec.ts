@@ -192,7 +192,6 @@ describe('DetailsLoader', () => {
     // Dexie loses the first result of a live query when fake timers start it in the same tick as this answer.
     await tick();
     answer(old);
-    console.log('ANSWERED');
     const request = await next();
     expect(ids(request)).toEqual([2]);
     expect(await dbs.current().games.count()).toBe(0);
