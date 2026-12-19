@@ -16,7 +16,8 @@ Angular 21 frontend for BgTracker — a board game tracking app.
 ```bash
 ng serve          # Dev server on :4200 (no service worker; check offline on a build served by `npm run dev:api`)
 ng test           # Run unit tests (Vitest)
-ng build          # Production build
+npm run test:scripts  # Run the build script tests
+npm run build     # Production build. Use this, not `ng build`: it also drops the page checksum Cloudflare would break
 ng generate component <name>  # Scaffold a new component
 ```
 

@@ -4,12 +4,13 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build",
+    "build": "ng build && node scripts/drop-index-checksum.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:scripts": "node --test scripts/*.test.mjs",
     "dev:web": "ng serve",
     "dev:api": "npm --prefix server run dev",
-    "deploy": "ng build && npm --prefix server run deploy"
+    "deploy": "npm run build && npm --prefix server run deploy"
   },
   "private": true,
   "packageManager": "npm@11.12.1",
