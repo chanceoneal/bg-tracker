@@ -14,7 +14,7 @@ npm run dev:api
 npm run dev:web
 ```
 
-Then open `http://localhost:4200/`. `ng serve` reloads on changes and proxies `/api` to the Worker on port 8787. On first run, copy `server/.dev.vars.example` to `server/.dev.vars` and run `npm --prefix server run db:migrate:local`.
+Then open `http://localhost:4200/`. `ng serve` reloads on changes and proxies `/api` and `/img` to the Worker on port 8787. On first run, copy `server/.dev.vars.example` to `server/.dev.vars` and run `npm --prefix server run db:migrate:local`.
 
 ## Code scaffolding
 

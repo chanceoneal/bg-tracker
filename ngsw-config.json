@@ -4,6 +4,7 @@
   "navigationUrls": [
     "/**",
     "!/api/**",
+    "!/img/**",
     "!/**/*.*",
     "!/**/*__*",
     "!/**/*__*/**"
@@ -18,7 +19,8 @@
           "/index.html",
           "/manifest.webmanifest",
           "/*.css",
-          "/*.js"
+          "/*.js",
+          "/media/fa-solid-*.woff2"
         ]
       }
     },
@@ -30,6 +32,17 @@
         "files": [
           "/**/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif|otf|ttf|woff|woff2)"
         ]
+      }
+    }
+  ],
+  "dataGroups": [
+    {
+      "name": "bgg-images",
+      "urls": ["/img/bgg/**"],
+      "cacheConfig": {
+        "strategy": "performance",
+        "maxSize": 1000,
+        "maxAge": "90d"
       }
     }
   ]

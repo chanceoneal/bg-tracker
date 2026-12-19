@@ -41,7 +41,7 @@ Free-plan limits per invocation: 50 outbound requests and 50 D1 queries (a `db.b
 
 - `server/.dev.vars` holds local secrets (copy `.dev.vars.example`). Set the production secret with `wrangler secret put JWT_SECRET`.
 - Migrations live in `migrations/`. Apply them with `npm run db:migrate:local` or `db:migrate:remote`, and add new ones as the next numbered file.
-- Run `npm run dev:api` and `npm run dev:web` from the repo root. `ng serve` proxies `/api` to the Worker on port 8787.
+- Run `npm run dev:api` and `npm run dev:web` from the repo root. `ng serve` proxies `/api` and `/img` to the Worker on port 8787.
 
 ## Tests
 

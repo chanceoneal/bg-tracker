@@ -8,12 +8,13 @@ Angular 21 frontend for BgTracker — a board game tracking app.
 - **Styling:** Tailwind CSS 4 (class-based dark mode)
 - **State:** Angular Signals
 - **Icons:** FontAwesome 7, solid style only (`angular.json` leaves the other styles out)
-- **Testing:** Vitest
+- **Offline data:** Dexie (IndexedDB), one database per user
+- **Testing:** Vitest; `src/test-setup.ts` loads `fake-indexeddb`, so specs use a real Dexie database
 
 ## Commands
 
 ```bash
-ng serve          # Dev server on :4200
+ng serve          # Dev server on :4200 (no service worker; check offline on a build served by `npm run dev:api`)
 ng test           # Run unit tests (Vitest)
 ng build          # Production build
 ng generate component <name>  # Scaffold a new component
@@ -30,11 +31,11 @@ src/
 │   ├── app.config.ts         # Application config (providers, router)
 │   ├── app.routes.ts         # Route definitions
 │   ├── shell/                # Frame around logged-in screens: header, tabs, side menu, sync status, account menu
+│   ├── games/                # Search, game page, placeholder page; GameRepository (device copies) and Placeholders
+│   ├── sync/                 # Device database, SyncStore, SyncEngine, LogoutService
+│   ├── login/, register/
 │   ├── theme-toggle/         # Dark/light mode toggle
-│   │   ├── theme-toggle.ts
-│   │   └── theme-toggle.css
-│   └── services/
-│       └── theme-service.ts  # Theme state management (dark/light)
+│   └── services/             # AuthService, auth guard and interceptor, ThemeService
 ├── styles.css                # Global styles + Tailwind import
 ├── index.html                # HTML entry point
 └── main.ts                   # Bootstrap (bootstrapApplication)
@@ -68,6 +69,16 @@ export class Example {
 - **Services** with `@Injectable({ providedIn: 'root' })` for shared state
 - No external state management library (NgRx, etc.) — signals + services are sufficient
 
+### Offline and sync
+
+- Save user data with `SyncStore.upsert` / `remove`, which queue the change for the server. Never call `/api/sync` or write a synced Dexie table from a feature.
+- Read with `liveSignal(db => …)`, so screens update when a sync or another tab changes the data.
+- To sync a new table, add it to `SyncedTableName`, `DEVICE_FIELDS` and a new `AppDb` version, and register it on the server (`server/CLAUDE.md`).
+- BoardGameGeek games are cached copies, not synced data: use `GameRepository`.
+- Log out through `LogoutService`, which warns about unsent changes and deletes the device database. `AuthService.logout()` alone does neither.
+- `authenticated` stays true with an expired token, so the app opens offline; check `sessionExpired` for a usable login.
+- `ngsw-config.json` prefetches the app, every lazy chunk and the icon font, and caches `/img/bgg/`. It doesn't cache `/api`.
+
 ### Theming
 
 - **Tailwind CSS 4** with class-based dark mode (`darkMode: 'class'`)
@@ -82,6 +93,7 @@ export class Example {
 - `provideRouter(routes)` in `app.config.ts`
 - `<router-outlet />` in `app.html` for route content
 - Use `RouterLink` directive for navigation
+- Screens for logged-in users are children of the `ShellComponent` route; its tabs are listed in `shell/shell.ts`
 
 ### Styling Conventions
 
@@ -90,13 +102,12 @@ export class Example {
 - Global styles in `src/styles.css` (Tailwind import + custom variants)
 - Dark mode via `dark:` variant prefix
 - No CSS modules, no SCSS — Tailwind only
+- `nav:` (760px, set in `src/styles.css`) is the one layout breakpoint: bottom tabs below it, side menu from it up
 
 ### API Communication
 
-- Use `HttpClient` (provide in `app.config.ts` via `provideHttpClient()`)
-- Create service classes in `src/app/services/` for API calls
-- Store JWT in `localStorage` or a service
-- Use Angular interceptors for auth token injection
+- Use `HttpClient` with relative `/api/...` URLs, in a service next to its feature (e.g. `games/games-api.ts`)
+- `authInterceptor` adds the login token, sends API calls past the service worker, and marks the session expired on a 401
 
 ## Conventions
 
