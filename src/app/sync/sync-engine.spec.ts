@@ -1,11 +1,12 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import Dexie from 'dexie';
 
 import { fakeToken } from '../../testing/tokens';
+import { authInterceptor } from '../services/auth.interceptor';
 import { AuthService } from '../services/auth.service';
 import { DbService } from './db.service';
 import { SyncEngine } from './sync-engine';
@@ -29,7 +30,7 @@ describe('SyncEngine', () => {
     localStorage.clear();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }])],
+      providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }])],
     });
     auth = TestBed.inject(AuthService);
     dbs = TestBed.inject(DbService);

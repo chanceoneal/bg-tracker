@@ -290,15 +290,19 @@ export class SyncEngine {
     } catch {
       return;
     }
-    if (err instanceof HttpErrorResponse && err.status === 401) {
-      this.auth.markSessionExpired();
-      return;
-    }
+    // The auth interceptor marks the session expired, and only if the refused token is still the stored one.
+    if (err instanceof HttpErrorResponse && err.status === 401) return;
     if (!(err instanceof HttpErrorResponse && err.status === 0)) {
       try {
         await db.meta.put({ key: 'lastError', value: `Sync failed: ${describe(err)}` });
       } catch {
         // The database may have been closed or deleted mid-run (logout); the retry finds no database and stops.
+      }
+      // The write above can outlast a logout or user switch.
+      try {
+        this.checkLive(scope);
+      } catch {
+        return;
       }
     }
     this.schedule(BACKOFF_MS[Math.min(this.failures, BACKOFF_MS.length - 1)]);

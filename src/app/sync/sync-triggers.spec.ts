@@ -278,8 +278,9 @@ describe('SyncEngine triggers', () => {
     try {
       engine.start();
       await expectRun();
+      // Let the first run finish, so `waiting` is the run that waits for the lock.
+      for (let i = 0; i < 10; i++) await tick();
       held = true;
-      window.dispatchEvent(new Event('online'));
       const waiting = engine.runNow();
       await tick();
       engine.stop();
@@ -333,6 +334,9 @@ describe('SyncEngine triggers', () => {
     // New token, old user: the other tab has not written 'user' yet.
     window.dispatchEvent(new StorageEvent('storage', { key: 'token' }));
     await tick();
+    // A run attempted inside the gap (a reconnect, then the write's own timer) must not send anything.
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(2000);
     await expectNoPushWith(bToken);
     expect(await TestBed.inject(DbService).current().outbox.count()).toBe(1);
   });
@@ -368,6 +372,59 @@ describe('SyncEngine triggers', () => {
     }
     // The old user's outbox keeps the changes it never got an answer for.
     expect(await Dexie.exists('bg-tracker-A')).toBe(true);
+  });
+
+  it('a failure that outlasts a user switch schedules no retry for the new user', async () => {
+    engine.start();
+    await expectRun();
+    for (let i = 0; i < 10; i++) await tick(); // let the first run finish
+    const dbs = TestBed.inject(DbService);
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => (release = resolve));
+    const meta = dbs.current().meta;
+    const put = meta.put.bind(meta);
+    vi.spyOn(meta, 'put').mockImplementation(((...args: Parameters<typeof put>) =>
+      gate.then(() => put(...args))) as typeof meta.put);
+    const run = engine.runNow();
+    const [pull] = await pullRequests();
+    pull.flush('boom', { status: 500, statusText: 'Server Error' });
+    await tick();
+
+    switchTo('B');
+    auth.user.set({ id: 'B', email: 'B@b.co', username: 'B' });
+    await tick();
+    release();
+    await run.catch(() => {});
+    await expectRun();
+    await tick();
+    await vi.advanceTimersByTimeAsync(5000);
+    await expectNoRun();
+  });
+
+  it('abandons a run when the user changes and changes back, even though the token matches again', async () => {
+    const store = TestBed.inject(SyncStore);
+    engine.start();
+    await expectRun();
+    await store.upsert('placeholder_games', { id: 'p1', name: 'One', matchedBggId: null });
+    void engine.runNow();
+    const push = await nextPush();
+
+    switchTo('B');
+    auth.user.set({ id: 'B', email: 'B@b.co', username: 'B' });
+    await tick();
+    switchTo('A');
+    auth.user.set({ id: 'A', email: 'A@b.co', username: 'A' });
+    await tick();
+    push.flush('boom', { status: 500, statusText: 'Server Error' });
+    await tick();
+    // The change is still in A's outbox, so the run for the new login pushes it before pulling.
+    const second = await nextPush();
+    second.flush({
+      results: second.request.body.mutations.map((m: { mutationId: string }) => ({ mutationId: m.mutationId, status: 'ok' })),
+    });
+    await expectRun();
+    await vi.advanceTimersByTimeAsync(5000);
+    await expectNoRun();
   });
 
   async function expectStartedWithPending(): Promise<void> {
