@@ -31,6 +31,25 @@ const placeholderGames: SyncedTable = {
   visibility: { sql: 'user_id = ?', params: (userId) => [userId] },
 };
 
+/** One record per game per list. Devices derive the ID from the user, game and list, so adding twice makes one record. */
+const collectionEntries: SyncedTable = {
+  name: 'collection_entries',
+  fields: { bggId: 'bgg_id', list: 'list', name: 'name', kind: 'kind' },
+  schema: v.object({
+    id: v.pipe(v.string(), v.uuid('id must be a UUID')),
+    bggId: v.pipe(v.number(), v.integer('bggId must be a whole number'), v.minValue(1, 'bggId must be positive')),
+    list: v.picklist(['owned', 'wishlist', 'want_to_play'], 'list must be owned, wishlist or want_to_play'),
+    name: v.pipe(
+      v.string(),
+      v.minLength(1, 'Name is required'),
+      v.maxLength(300, 'Name must be at most 300 characters'),
+    ),
+    kind: v.picklist(['base', 'expansion'], 'kind must be base or expansion'),
+  }),
+  canWrite: (userId, existing) => !existing || existing.user_id === userId,
+  visibility: { sql: 'user_id = ?', params: (userId) => [userId] },
+};
+
 export const SYNCED_TABLES: Record<string, SyncedTable> = Object.fromEntries(
-  [placeholderGames].map((table) => [table.name, table]),
+  [placeholderGames, collectionEntries].map((table) => [table.name, table]),
 );
