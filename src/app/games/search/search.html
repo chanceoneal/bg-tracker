@@ -1,0 +1,168 @@
+<label
+  class="flex min-h-12 cursor-text items-center gap-2 rounded-xl border px-3 focus-within:ring-2 focus-within:ring-blue-500
+         border-gray-200 bg-white text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+  <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+  <span class="sr-only">Search games</span>
+  <!-- 16px text: iPhone Safari zooms in on anything smaller. -->
+  <input
+    type="search"
+    enterkeyhint="search"
+    autocomplete="off"
+    autocapitalize="off"
+    spellcheck="false"
+    placeholder="Search games"
+    [maxLength]="maxLength"
+    [value]="text()"
+    (input)="onInput($event)"
+    (keydown.enter)="settle()"
+    class="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-gray-500
+           text-gray-900 dark:text-gray-100 dark:placeholder:text-gray-400" />
+</label>
+<p role="status" class="sr-only">{{ status() }}</p>
+
+@if (matching(); as placeholder) {
+  <p
+    class="mt-3 rounded-[10px] px-3 py-2.5 text-[13px] wrap-anywhere
+           bg-blue-100 text-blue-800 dark:bg-blue-600/20 dark:text-blue-300">
+    Choose the game for <b>{{ placeholder.name }}</b>
+  </p>
+}
+
+@if (seen(); as items) {
+  @if (items.length > 0 || outcome()) {
+    <h2 [class]="headingClass">Seen before</h2>
+  }
+  @if (items.length > 0) {
+    <ul [class]="listClass">
+      @for (item of items; track item.kind === 'game' ? item.game.bggId : item.placeholder.id) {
+        <li [class]="itemClass">
+          @if (item.kind === 'game') {
+            <ng-container [ngTemplateOutlet]="gameRow" [ngTemplateOutletContext]="{ $implicit: item.game }" />
+          } @else if (matching() !== null) {
+            <div [class]="rowClass">
+              <ng-container [ngTemplateOutlet]="placeholderRow" [ngTemplateOutletContext]="{ $implicit: item.placeholder.name }" />
+            </div>
+          } @else {
+            <a [routerLink]="['/games/p', item.placeholder.id]" [class]="rowClass">
+              <ng-container [ngTemplateOutlet]="placeholderRow" [ngTemplateOutletContext]="{ $implicit: item.placeholder.name }" />
+            </a>
+          }
+        </li>
+      }
+    </ul>
+  } @else if (outcome()) {
+    <p [class]="boxClass" class="text-[13px]">No games on this device match "{{ query() }}".</p>
+  }
+}
+
+@if (outcome(); as outcome) {
+  @if (outcome.kind === 'done') {
+    @let base = outcome.result.base;
+    @let expansions = outcome.result.expansions;
+    @if (base.length > 0 || expansions.length === 0) {
+      <h2 [class]="headingClass">BoardGameGeek</h2>
+    }
+    @if (base.length > 0) {
+      <ng-container [ngTemplateOutlet]="games" [ngTemplateOutletContext]="{ $implicit: base }" />
+    }
+    @if (expansions.length > 0) {
+      <h2 [class]="headingClass">Expansions</h2>
+      <ng-container [ngTemplateOutlet]="games" [ngTemplateOutletContext]="{ $implicit: expansions }" />
+    }
+    @if (base.length === 0 && expansions.length === 0) {
+      <p [class]="boxClass" class="text-[13px]">No games on BoardGameGeek match "{{ query() }}".</p>
+    }
+  } @else {
+    <h2 [class]="headingClass">BoardGameGeek</h2>
+    <div [class]="boxClass">
+      @switch (outcome.kind) {
+        @case ('searching') {
+          Searching…
+        }
+        @case ('failed') {
+          {{ outcome.message }}
+        }
+        @case ('unreachable') {
+          <i class="fa-solid fa-cloud text-xl" aria-hidden="true"></i>
+          <p class="mt-1.5">Searching BoardGameGeek needs a connection</p>
+          @if (matching() === null) {
+            <button
+              type="button"
+              (click)="addPlaceholder()"
+              class="mt-3.5 min-h-12 w-full cursor-pointer rounded-xl px-4 py-3 font-semibold wrap-anywhere
+                     bg-blue-600 text-white hover:bg-blue-700">
+              Add "{{ query() }}" as a placeholder game
+            </button>
+          }
+        }
+      }
+    </div>
+  }
+}
+
+@if (error(); as message) {
+  <!-- Stays in view above the tabs however long the list is. -->
+  <p
+    role="alert"
+    class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mt-3 rounded-[10px] px-3 py-2.5 text-[13px] shadow-lg nav:bottom-4
+           bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400">
+    {{ message }}
+  </p>
+}
+
+<app-bgg-credit class="mt-4" />
+
+<ng-template #games let-list>
+  <ul [class]="listClass">
+    @for (game of list; track game.bggId) {
+      <li [class]="itemClass">
+        <ng-container [ngTemplateOutlet]="gameRow" [ngTemplateOutletContext]="{ $implicit: game }" />
+      </li>
+    }
+  </ul>
+</ng-template>
+
+<ng-template #gameRow let-game>
+  @if (matching() === null) {
+    <a [routerLink]="['/games', game.bggId]" [class]="rowClass">
+      <ng-container [ngTemplateOutlet]="gameContent" [ngTemplateOutletContext]="{ $implicit: game }" />
+    </a>
+  } @else {
+    <button type="button" (click)="choose(game)" [class]="rowClass" class="cursor-pointer">
+      <ng-container [ngTemplateOutlet]="gameContent" [ngTemplateOutletContext]="{ $implicit: game }" />
+    </button>
+  }
+</ng-template>
+
+<ng-template #gameContent let-game>
+  @if (game.thumbnailUrl && !brokenImages().has(game.thumbnailUrl)) {
+    <img
+      alt=""
+      loading="lazy"
+      [src]="game.thumbnailUrl"
+      (error)="imageFailed(game.thumbnailUrl)"
+      class="size-[46px] flex-none rounded-lg object-cover" />
+  } @else {
+    <ng-container [ngTemplateOutlet]="dice" />
+  }
+  <span class="min-w-0 flex-1">
+    <span class="block font-semibold wrap-anywhere">{{ game.name }}</span>
+    <span class="mt-0.5 block truncate text-[13px] text-gray-500 dark:text-gray-400">{{ details(game) }}</span>
+  </span>
+</ng-template>
+
+<ng-template #placeholderRow let-name>
+  <ng-container [ngTemplateOutlet]="dice" />
+  <span class="min-w-0 flex-1">
+    <span class="block font-semibold wrap-anywhere">{{ name }}</span>
+    <span class="mt-0.5 block text-[13px] text-gray-500 dark:text-gray-400">Placeholder</span>
+  </span>
+</ng-template>
+
+<ng-template #dice>
+  <span
+    class="grid size-[46px] flex-none place-items-center rounded-lg text-lg
+           bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400">
+    <i class="fa-solid fa-dice" aria-hidden="true"></i>
+  </span>
+</ng-template>

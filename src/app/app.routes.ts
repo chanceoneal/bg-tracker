@@ -12,7 +12,7 @@ export const routes: Routes = [
     children: [
       {
         path: 'games',
-        loadComponent: () => import('./games/games-placeholder').then(m => m.GamesPlaceholder),
+        loadComponent: () => import('./games/search/search').then(m => m.SearchComponent),
         title: 'Games',
       },
       // In here, because the frame's own empty path would otherwise match '/' first.

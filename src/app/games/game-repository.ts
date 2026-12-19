@@ -79,10 +79,16 @@ export class GameRepository {
 
   /**
    * Unmatched placeholders and recently viewed games, newest first, at most 10. Under 2 characters
-   * it lists the most recent with no filter. Call in an injection context.
+   * it lists the most recent with no filter. With `includeStored` and 2 or more characters, games
+   * on the device that were never opened follow, by name. `undefined` while the device is being
+   * read. Call in an injection context.
    */
-  seenBefore(query: Signal<string>): Signal<SeenItem[]> {
-    const candidates = liveSignal<SeenItem[]>(async db => {
+  seenBefore(
+    query: Signal<string>,
+    includeStored: Signal<boolean> = signal(false),
+  ): Signal<SeenItem[] | undefined> {
+    const needle = computed(() => query().trim().toLowerCase());
+    const candidates = liveSignal<SeenItem[] | undefined>(async db => {
       const [placeholders, recents] = await Promise.all([
         db.placeholder_games.filter(p => p.matchedBggId === null).toArray(),
         db.recentGames.orderBy('viewedAt').reverse().toArray(),
@@ -97,16 +103,33 @@ export class GameRepository {
         items.push({ kind: 'placeholder', placeholder, at: Date.parse(placeholder.updatedAt) });
       }
       return items.sort((a, b) => b.at - a.at);
-    }, []);
+    }, undefined);
+    const wantsStored = computed(() => includeStored() && needle().length >= MIN_QUERY);
+    const stored = liveSignal<SeenItem[] | undefined>(
+      async db => {
+        const games = await db.games.toArray();
+        return games
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map(game => ({ kind: 'game', game, at: game.cachedAt }));
+      },
+      undefined,
+      wantsStored,
+    );
 
     return computed(() => {
-      const q = query().trim().toLowerCase();
-      const all = candidates();
-      const matching =
-        q.length < MIN_QUERY
-          ? all
-          : all.filter(item => (item.kind === 'game' ? item.game.name : item.placeholder.name).toLowerCase().includes(q));
-      return matching.slice(0, SEEN_LIMIT);
+      const q = needle();
+      const seen = candidates();
+      if (!seen) return undefined;
+      const matches = (item: SeenItem) =>
+        (item.kind === 'game' ? item.game.name : item.placeholder.name).toLowerCase().includes(q);
+      const matching = q.length < MIN_QUERY ? seen : seen.filter(matches);
+      if (!wantsStored()) return matching.slice(0, SEEN_LIMIT);
+
+      const others = stored();
+      if (!others) return matching.length > 0 ? matching.slice(0, SEEN_LIMIT) : undefined;
+      const opened = new Set(seen.map(item => (item.kind === 'game' ? item.game.bggId : null)));
+      const neverOpened = others.filter(item => item.kind === 'game' && !opened.has(item.game.bggId) && matches(item));
+      return [...matching, ...neverOpened].slice(0, SEEN_LIMIT);
     });
   }
 

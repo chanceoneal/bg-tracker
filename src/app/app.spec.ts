@@ -64,7 +64,7 @@ describe('App', () => {
       authenticated.set(true);
       const el = await open(url);
       expect(TestBed.inject(Router).url).toBe('/games');
-      expect(el.querySelector('app-shell main app-games-placeholder')).not.toBeNull();
+      expect(el.querySelector('app-shell main app-search')).not.toBeNull();
     });
   }
 

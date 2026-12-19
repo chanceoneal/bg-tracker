@@ -9,7 +9,7 @@ import { AuthService } from '../services/auth.service';
 import { DbService } from '../sync/db.service';
 import { NetworkService } from '../sync/network.service';
 import { SYNC_SCHEDULER } from '../sync/sync-store';
-import { Game } from './game.types';
+import { Game, SeenItem } from './game.types';
 import { GameRepository } from './game-repository';
 import { Placeholders } from './placeholders';
 
@@ -227,6 +227,8 @@ describe('GameRepository', () => {
   describe('seenBefore', () => {
     const query = signal('');
     let placeholders: Placeholders;
+    const names = (items: SeenItem[] | undefined) =>
+      items?.map(i => (i.kind === 'game' ? i.game.name : i.placeholder.name));
 
     beforeEach(() => {
       query.set('');
@@ -248,9 +250,9 @@ describe('GameRepository', () => {
       ]);
 
       const seen = inContext(() => repo.seenBefore(query));
-      await settle(() => expect(seen().length).toBe(10));
+      await settle(() => expect(seen()?.length).toBe(10));
       // Below 2 characters: the 10 most recent, no filter.
-      const labels = seen().map(i => (i.kind === 'game' ? i.game.name : i.placeholder.name));
+      const labels = names(seen());
       expect(labels).toEqual([
         'Game 12', 'Game 11', 'Game 10', 'Game 9', 'Game 8', 'Game 7', 'Game placeholder', 'Game 6', 'Game 5', 'Game 4',
       ]);
@@ -258,11 +260,74 @@ describe('GameRepository', () => {
       expect(labels).not.toContain('Never viewed');
 
       query.set('wing');
-      await settle(() => expect(seen().map(i => i.kind === 'game' && i.game.name)).toEqual(['Wingspan']));
+      await settle(() => expect(names(seen())).toEqual(['Wingspan']));
       query.set('PLACEHOLDER');
-      await settle(() => expect(seen().map(i => i.kind === 'placeholder' && i.placeholder.name)).toEqual(['Game placeholder']));
+      await settle(() => expect(names(seen())).toEqual(['Game placeholder']));
       query.set('zzz');
       await settle(() => expect(seen()).toEqual([]));
+    });
+
+    it('is undefined until the first read finishes', async () => {
+      const seen = inContext(() => repo.seenBefore(query));
+      expect(seen()).toBeUndefined();
+      await settle(() => expect(seen()).toEqual([]));
+    });
+
+    describe('with stored games included', () => {
+      const includeStored = signal(true);
+
+      beforeEach(async () => {
+        includeStored.set(true);
+        const db = dbs.current();
+        await db.games.bulkPut([
+          { ...makeGame(1, 'Catan'), cachedAt: 0 },
+          { ...makeGame(2, 'catan: Seafarers'), cachedAt: 0 },
+          { ...makeGame(3, 'Catan: Cities'), cachedAt: 0 },
+          { ...makeGame(4, 'Azul'), cachedAt: 0 },
+          { ...makeGame(5, 'New Catan'), cachedAt: 0 },
+        ]);
+        await db.recentGames.put({ bggId: 5, viewedAt: 1000 });
+        await db.placeholder_games.put({
+          id: 'p1', name: 'Catan homebrew', matchedBggId: null, updatedAt: new Date(500).toISOString(),
+        });
+      });
+
+      it('lists games never opened after the rest, by name, without repeating opened ones', async () => {
+        query.set('catan');
+        const seen = inContext(() => repo.seenBefore(query, includeStored));
+        await settle(() =>
+          expect(names(seen())).toEqual(['New Catan', 'Catan homebrew', 'Catan', 'Catan: Cities', 'catan: Seafarers']),
+        );
+        includeStored.set(false);
+        await settle(() => expect(names(seen())).toEqual(['New Catan', 'Catan homebrew']));
+      });
+
+      it('leaves them out under 2 characters', async () => {
+        query.set('c');
+        const seen = inContext(() => repo.seenBefore(query, includeStored));
+        await settle(() => expect(names(seen())).toEqual(['New Catan', 'Catan homebrew']));
+      });
+
+      it('keeps the limit of 10 in total', async () => {
+        await dbs.current().games.bulkPut(
+          Array.from({ length: 15 }, (_, i) => ({ ...makeGame(100 + i, `Catan ${i}`), cachedAt: 0 })),
+        );
+        query.set('catan');
+        const seen = inContext(() => repo.seenBefore(query, includeStored));
+        await settle(() => expect(seen()).toHaveLength(10));
+        expect(names(seen())!.slice(0, 2)).toEqual(['New Catan', 'Catan homebrew']);
+      });
+
+      it('never reports an empty list while the stored games are still being read', async () => {
+        query.set('azul');
+        includeStored.set(false);
+        const seen = inContext(() => repo.seenBefore(query, includeStored));
+        await settle(() => expect(seen()).toEqual([]));
+        includeStored.set(true);
+        TestBed.tick();
+        expect(seen()).toBeUndefined();
+        await settle(() => expect(names(seen())).toEqual(['Azul']));
+      });
     });
 
     it('updates when a placeholder is created', async () => {
