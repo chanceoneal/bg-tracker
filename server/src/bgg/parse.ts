@@ -1,3 +1,4 @@
+import { COMMON_HTML, EntityDecoder, LATIN_ACCENTS } from '@nodable/entities';
 import { XMLParser } from 'fast-xml-parser';
 
 export type ParsedSearchItem = { bggId: number; name: string; year: number | null };
@@ -32,6 +33,8 @@ const parser = new XMLParser({
   isArray: (tag, _path, _leaf, isAttribute) => !isAttribute && ['item', 'name', 'link', 'results', 'result', 'poll'].includes(tag),
 });
 
+const entities = new EntityDecoder({ namedEntities: { ...COMMON_HTML, ...LATIN_ACCENTS } });
+
 function items(xml: string): Node[] {
   return parser.parse(xml).items?.item ?? [];
 }
@@ -49,6 +52,11 @@ function primaryName(item: Node): string {
 
 function text(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
+}
+
+// BGG encodes descriptions twice (`&amp;#10;`). The parser undoes the first, this the second.
+function description(value: unknown): string {
+  return entities.decode(text(value) ?? '');
 }
 
 // A count is "best" when its Best votes beat both Recommended and Not Recommended.
@@ -102,7 +110,7 @@ export function parseThings(xml: string): ParsedGame[] {
       weight: num(ratings?.averageweight?.value),
       bggRating: num(ratings?.average?.value),
       bggRatingsCount: num(ratings?.usersrated?.value),
-      description: text(item.description) ?? '',
+      description: description(item.description),
       imageUrl: text(item.image),
       thumbnailUrl: text(item.thumbnail),
       expansions: links(item, false),
