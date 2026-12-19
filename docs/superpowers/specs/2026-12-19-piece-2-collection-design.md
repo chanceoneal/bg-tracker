@@ -1,7 +1,7 @@
 # Piece 2: collection
 
 **Date:** 2026-12-19
-**Status:** Draft for approval
+**Status:** Approved by the owner on 2026-12-19.
 **Builds on:** [Piece 1](2026-12-17-piece-1-games-and-offline-design.md) · **Decisions:** [ADR 0002](../../adr/0002-own-sync-layer.md) · **Feature map:** [2026-12-17-feature-map-design.md](2026-12-17-feature-map-design.md)
 
 Items marked *(proposed)* are Claude's calls. The owner can change any of them.
