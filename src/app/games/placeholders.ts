@@ -1,0 +1,47 @@
+import { Injectable, Signal, inject } from '@angular/core';
+
+import { DbService } from '../sync/db.service';
+import { liveSignal } from '../sync/live-signal';
+import { SyncStore } from '../sync/sync-store';
+import { PlaceholderGame } from './game.types';
+
+/** Games the user made up or couldn't find on BoardGameGeek. Every write goes through the sync store. */
+@Injectable({ providedIn: 'root' })
+export class Placeholders {
+  private readonly dbs = inject(DbService);
+  private readonly store = inject(SyncStore);
+
+  async create(name: string): Promise<string> {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await this.store.upsert('placeholder_games', { id, name, matchedBggId: null, createdAt: now, updatedAt: now });
+    return id;
+  }
+
+  rename(id: string, name: string): Promise<void> {
+    return this.change(id, { name });
+  }
+
+  match(id: string, bggId: number): Promise<void> {
+    return this.change(id, { matchedBggId: bggId });
+  }
+
+  remove(id: string): Promise<void> {
+    return this.store.remove('placeholder_games', id);
+  }
+
+  /** `undefined` while loading, `null` when there is no such placeholder. Call in an injection context. */
+  get(id: string): Signal<PlaceholderGame | null | undefined> {
+    return liveSignal<PlaceholderGame | null | undefined>(
+      async db => (await db.placeholder_games.get(id)) ?? null,
+      undefined,
+    );
+  }
+
+  /** Starts from the local record, so a rename never drops the match and the other way round. */
+  private async change(id: string, fields: Partial<PlaceholderGame>): Promise<void> {
+    const current = await this.dbs.current().placeholder_games.get(id);
+    if (!current) throw new Error(`Placeholder ${id} not found`);
+    await this.store.upsert('placeholder_games', { ...current, ...fields });
+  }
+}

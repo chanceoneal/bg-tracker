@@ -29,3 +29,7 @@ export type PlaceholderGame = {
   createdAt?: string;
   updatedAt: string;
 };
+
+export type SeenItem =
+  | { kind: 'game'; game: Game; at: number }
+  | { kind: 'placeholder'; placeholder: PlaceholderGame; at: number };

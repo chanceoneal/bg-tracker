@@ -1,0 +1,240 @@
+import { Component, Injector, runInInjectionContext, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import Dexie from 'dexie';
+
+import { AuthService } from '../services/auth.service';
+import { DbService } from '../sync/db.service';
+import { NetworkService } from '../sync/network.service';
+import { SYNC_SCHEDULER } from '../sync/sync-store';
+import { Game } from './game.types';
+import { GameRepository } from './game-repository';
+import { Placeholders } from './placeholders';
+
+@Component({ template: '' })
+class Blank {}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function makeGame(bggId: number, name: string, extra: Partial<Game> = {}): Game {
+  return {
+    bggId,
+    kind: 'base',
+    name,
+    year: 2020,
+    minPlayers: 2,
+    maxPlayers: 4,
+    bestPlayers: [3],
+    minTime: 30,
+    maxTime: 60,
+    playingTime: 45,
+    weight: 2.4,
+    bggRating: 7.8,
+    bggRatingsCount: 100,
+    description: '',
+    imageUrl: null,
+    thumbnailUrl: null,
+    fetchedAt: '2026-12-18T00:00:00Z',
+    expansions: [],
+    baseGames: [],
+    ...extra,
+  };
+}
+
+describe('GameRepository', () => {
+  let repo: GameRepository;
+  let dbs: DbService;
+  let http: HttpTestingController;
+  let injector: Injector;
+  let online: ReturnType<typeof signal<boolean>>;
+
+  beforeEach(() => {
+    localStorage.clear();
+    online = signal(true);
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'games', component: Blank }, { path: 'login', component: Blank }]),
+        { provide: SYNC_SCHEDULER, useValue: { schedule: () => {} } },
+        { provide: NetworkService, useValue: { online } },
+      ],
+    });
+    const auth = TestBed.inject(AuthService);
+    dbs = TestBed.inject(DbService);
+    http = TestBed.inject(HttpTestingController);
+    auth.login({ email: 'A@b.co', password: 'hunter22' });
+    http.expectOne('/api/auth/login').flush({ token: 't', user: { id: 'A', email: 'A@b.co', username: 'A' } });
+    TestBed.tick();
+    repo = TestBed.inject(GameRepository);
+    injector = TestBed.inject(Injector);
+  });
+
+  afterEach(async () => {
+    dbs.db()?.close();
+    await Dexie.delete('bg-tracker-A');
+  });
+
+  const settle = async (check: () => void) =>
+    vi.waitFor(() => {
+      TestBed.tick();
+      check();
+    });
+
+  const inContext = <T>(fn: () => T): T => runInInjectionContext(injector, fn);
+
+  it('saves search results so they open offline', async () => {
+    const pending = repo.search('cat');
+    const req = http.expectOne(r => r.url === '/api/games/search' && r.params.get('q') === 'cat');
+    req.flush({ base: [makeGame(1, 'Catan')], expansions: [makeGame(2, 'Catan Seafarers', { kind: 'expansion' })] });
+    const result = await pending;
+    expect(result.base).toHaveLength(1);
+    expect(result.expansions).toHaveLength(1);
+
+    const saved = await dbs.current().games.get(1);
+    expect(saved?.name).toBe('Catan');
+    expect(Math.abs((saved?.cachedAt ?? 0) - Date.now())).toBeLessThan(5000);
+    expect((await dbs.current().games.get(2))?.kind).toBe('expansion');
+
+    online.set(false);
+    const game = inContext(() => repo.game(1));
+    await settle(() => expect(game()?.name).toBe('Catan'));
+  });
+
+  it('does not write search results into a database that is no longer current', async () => {
+    const pending = repo.search('cat');
+    const oldDb = dbs.current();
+    const write = vi.spyOn(oldDb.games, 'bulkPut');
+    TestBed.inject(AuthService).logout();
+    TestBed.tick();
+    http.expectOne(r => r.url === '/api/games/search').flush({ base: [makeGame(1, 'Catan')], expansions: [] });
+    const result = await pending;
+    expect(result.base).toHaveLength(1);
+    expect(write).not.toHaveBeenCalled();
+    expect(oldDb.isOpen()).toBe(false);
+  });
+
+  it('shows the saved copy at once and refreshes it when older than a day and online', async () => {
+    await dbs.current().games.put({ ...makeGame(5, 'Old name'), cachedAt: Date.now() - 2 * DAY });
+    const game = inContext(() => repo.game(5));
+    expect(game()).toBeUndefined();
+    await settle(() => expect(game()?.name).toBe('Old name'));
+
+    await settle(() => http.expectOne('/api/games/5').flush({ game: makeGame(5, 'New name') }));
+    await settle(() => expect(game()?.name).toBe('New name'));
+    expect(Date.now() - (game()?.cachedAt ?? 0)).toBeLessThan(5000);
+  });
+
+  it('does not fetch a fresh copy', async () => {
+    await dbs.current().games.put({ ...makeGame(6, 'Fresh'), cachedAt: Date.now() - 1000 });
+    const game = inContext(() => repo.game(6));
+    await settle(() => expect(game()?.name).toBe('Fresh'));
+    await new Promise(r => setTimeout(r, 20));
+    TestBed.tick();
+    http.expectNone('/api/games/6');
+  });
+
+  it('keeps the old copy when the refresh fails', async () => {
+    await dbs.current().games.put({ ...makeGame(5, 'Old name'), cachedAt: Date.now() - 2 * DAY });
+    const game = inContext(() => repo.game(5));
+    await settle(() => http.expectOne('/api/games/5').flush('no', { status: 500, statusText: 'x' }));
+    await new Promise(r => setTimeout(r, 20));
+    TestBed.tick();
+    expect(game()?.name).toBe('Old name');
+  });
+
+  it('fetches a game never seen when online, undefined until it arrives', async () => {
+    const game = inContext(() => repo.game(7));
+    await settle(() => http.expectOne('/api/games/7').flush({ game: makeGame(7, 'Fetched') }));
+    expect(game()).toBeUndefined();
+    await settle(() => expect(game()?.name).toBe('Fetched'));
+  });
+
+  it('does not fetch when offline and returns null for a game never seen', async () => {
+    online.set(false);
+    const game = inContext(() => repo.game(8));
+    await settle(() => expect(game()).toBeNull());
+    http.expectNone('/api/games/8');
+  });
+
+  it('returns null when the first fetch fails, and fetches when the app comes online', async () => {
+    const game = inContext(() => repo.game(9));
+    await settle(() => http.expectOne('/api/games/9').flush('x', { status: 0, statusText: '' }));
+    await settle(() => expect(game()).toBeNull());
+
+    online.set(false);
+    TestBed.tick();
+    online.set(true);
+    await settle(() => http.expectOne('/api/games/9').flush({ game: makeGame(9, 'Back') }));
+    await settle(() => expect(game()?.name).toBe('Back'));
+  });
+
+  it('fetches when the app comes online while the value is null', async () => {
+    online.set(false);
+    const game = inContext(() => repo.game(10));
+    await settle(() => expect(game()).toBeNull());
+    online.set(true);
+    await settle(() => http.expectOne('/api/games/10').flush({ game: makeGame(10, 'Late') }));
+    await settle(() => expect(game()?.name).toBe('Late'));
+  });
+
+  it('records views, newest viewedAt per game', async () => {
+    await repo.recordView(3);
+    const first = (await dbs.current().recentGames.get(3))!.viewedAt;
+    await new Promise(r => setTimeout(r, 5));
+    await repo.recordView(3);
+    expect(await dbs.current().recentGames.count()).toBe(1);
+    expect((await dbs.current().recentGames.get(3))!.viewedAt).toBeGreaterThan(first);
+  });
+
+  describe('seenBefore', () => {
+    const query = signal('');
+    let placeholders: Placeholders;
+
+    beforeEach(() => {
+      query.set('');
+      placeholders = TestBed.inject(Placeholders);
+    });
+
+    it('ranks by most recent, matching the query, at most 10, unmatched placeholders only', async () => {
+      const db = dbs.current();
+      for (let i = 1; i <= 12; i++) {
+        await db.games.put({ ...makeGame(i, `Game ${i}`), cachedAt: 0 });
+        await db.recentGames.put({ bggId: i, viewedAt: 1000 + i * 10 });
+      }
+      await db.games.put({ ...makeGame(50, 'Wingspan'), cachedAt: 0 });
+      await db.recentGames.put({ bggId: 50, viewedAt: 500 });
+      await db.games.put({ ...makeGame(51, 'Never viewed'), cachedAt: 0 });
+      await db.placeholder_games.bulkPut([
+        { id: 'p1', name: 'Game placeholder', matchedBggId: null, updatedAt: new Date(1065).toISOString() },
+        { id: 'p2', name: 'Game matched', matchedBggId: 3, updatedAt: new Date(5000).toISOString() },
+      ]);
+
+      const seen = inContext(() => repo.seenBefore(query));
+      await settle(() => expect(seen().length).toBe(10));
+      // Below 2 characters: the 10 most recent, no filter.
+      const labels = seen().map(i => (i.kind === 'game' ? i.game.name : i.placeholder.name));
+      expect(labels).toEqual([
+        'Game 12', 'Game 11', 'Game 10', 'Game 9', 'Game 8', 'Game 7', 'Game placeholder', 'Game 6', 'Game 5', 'Game 4',
+      ]);
+      expect(labels).not.toContain('Game matched');
+      expect(labels).not.toContain('Never viewed');
+
+      query.set('wing');
+      await settle(() => expect(seen().map(i => i.kind === 'game' && i.game.name)).toEqual(['Wingspan']));
+      query.set('PLACEHOLDER');
+      await settle(() => expect(seen().map(i => i.kind === 'placeholder' && i.placeholder.name)).toEqual(['Game placeholder']));
+      query.set('zzz');
+      await settle(() => expect(seen()).toEqual([]));
+    });
+
+    it('updates when a placeholder is created', async () => {
+      const seen = inContext(() => repo.seenBefore(query));
+      await settle(() => expect(seen()).toEqual([]));
+      await placeholders.create('Homebrew');
+      await settle(() => expect(seen()).toHaveLength(1));
+    });
+  });
+});
