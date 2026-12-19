@@ -7,7 +7,7 @@ Angular 21 frontend for BgTracker — a board game tracking app.
 - **Framework:** Angular 21 (standalone components, no NgModules)
 - **Styling:** Tailwind CSS 4 (class-based dark mode)
 - **State:** Angular Signals
-- **Icons:** FontAwesome 7
+- **Icons:** FontAwesome 7, solid style only (`angular.json` leaves the other styles out)
 - **Testing:** Vitest
 
 ## Commands
@@ -78,7 +78,7 @@ export class Example {
 
 ### Routing
 
-- Routes defined in `app.routes.ts` as a `Routes` array
+- Routes defined in `app.routes.ts` as a `Routes` array; load every screen with `loadComponent` and give it a `title` (the frame's header shows it)
 - `provideRouter(routes)` in `app.config.ts`
 - `<router-outlet />` in `app.html` for route content
 - Use `RouterLink` directive for navigation

@@ -82,6 +82,15 @@ describe('App', () => {
     expect(el.querySelector('app-shell')).toBeNull();
   });
 
+  it('loads every screen lazily, to keep the first download small', () => {
+    const screens = routes.flatMap(route => route.children ?? [route]).filter(route => route.redirectTo === undefined);
+    expect(screens.map(route => route.path)).toEqual(expect.arrayContaining(['login', 'register', 'games']));
+    for (const screen of screens) {
+      expect(screen.component).toBeUndefined();
+      expect(screen.loadComponent).toBeDefined();
+    }
+  });
+
   it('applies the saved theme before any screen opens', () => {
     localStorage.setItem('theme', 'dark');
     TestBed.createComponent(App);

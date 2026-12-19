@@ -15,6 +15,7 @@ describe('ShellComponent', () => {
   const user = signal<User | null>(null);
   const sessionExpired = signal(false);
   const pending = signal(0);
+  const state = signal<SyncState>('synced');
   const logout = vi.fn();
 
   beforeEach(() => {
@@ -22,6 +23,7 @@ describe('ShellComponent', () => {
     user.set({ id: 'u1', email: 'ann@example.test', username: 'ann' });
     sessionExpired.set(false);
     pending.set(0);
+    state.set('synced');
     logout.mockReset().mockResolvedValue(true);
     TestBed.configureTestingModule({
       providers: [
@@ -39,7 +41,7 @@ describe('ShellComponent', () => {
         { provide: LogoutService, useValue: { logout } },
         {
           provide: SyncEngine,
-          useValue: { state: signal<SyncState>('synced'), pending, lastSyncAt: signal(null), lastError: signal(null) },
+          useValue: { state, pending, lastSyncAt: signal(null), lastError: signal(null) },
         },
       ],
     });
@@ -101,6 +103,27 @@ describe('ShellComponent', () => {
     await settle();
     expect(banner.textContent).toContain('Log in to sync');
     expect(banner.textContent).not.toContain('waiting');
+  });
+
+  it('shows the offline banner while offline', async () => {
+    const { el, settle } = await render();
+    const text = 'Offline. Changes are saved on this device and sync later.';
+    expect(el.textContent).not.toContain(text);
+    state.set('offline');
+    await settle();
+    expect(el.querySelector('header')!.textContent).toContain(text);
+    state.set('synced');
+    await settle();
+    expect(el.textContent).not.toContain(text);
+  });
+
+  it('shows only the login banner when the session expired while offline', async () => {
+    const { el, settle } = await render();
+    sessionExpired.set(true);
+    state.set('offline');
+    await settle();
+    expect(el.querySelector('header a[href="/login"]')).not.toBeNull();
+    expect(el.textContent).not.toContain('Changes are saved on this device');
   });
 
   it('shows who is logged in and the theme toggle in the account menu', async () => {

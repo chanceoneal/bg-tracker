@@ -21,7 +21,7 @@ export const TABS: { path: string; label: string; icon: string }[] = [
 })
 export class ShellComponent {
   private readonly router = inject(Router);
-  private readonly engine = inject(SyncEngine);
+  protected readonly engine = inject(SyncEngine);
   protected readonly auth = inject(AuthService);
   protected readonly tabs = TABS;
 
