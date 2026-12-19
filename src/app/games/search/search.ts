@@ -39,6 +39,7 @@ const QUERY_WRITE = 'search-query-write';
 type Outcome =
   | { kind: 'searching' }
   | { kind: 'unreachable' }
+  | { kind: 'needs-login' }
   | { kind: 'failed'; message: string }
   | { kind: 'done'; result: SearchResult };
 
@@ -104,6 +105,8 @@ export class SearchComponent {
         return 'Searching BoardGameGeek';
       case 'unreachable':
         return 'Searching BoardGameGeek needs a connection';
+      case 'needs-login':
+        return 'Log in to search BoardGameGeek';
       case 'failed':
         return outcome.message;
       case 'done': {
@@ -373,6 +376,7 @@ export class SearchComponent {
 function failure(error: unknown): Outcome {
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0) return { kind: 'unreachable' };
+    if (error.status === 401) return { kind: 'needs-login' };
     const message: unknown = error.error?.error;
     if (typeof message === 'string') return { kind: 'failed', message };
   }

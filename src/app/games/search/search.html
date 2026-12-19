@@ -79,6 +79,15 @@
         @case ('searching') {
           Searching…
         }
+        @case ('needs-login') {
+          <p>Log in to search BoardGameGeek</p>
+          <a
+            routerLink="/login"
+            class="mt-3.5 flex min-h-12 w-full items-center justify-center rounded-xl px-4 py-3 font-semibold
+                   bg-blue-600 text-white hover:bg-blue-700">
+            Log in
+          </a>
+        }
         @case ('failed') {
           <p>{{ outcome.message }}</p>
           <button

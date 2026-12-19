@@ -453,6 +453,18 @@ describe('SearchComponent', () => {
     expect(el.textContent).toContain('Cascadia: Landmarks');
   });
 
+  it('asks to log in, with a link, when the login has expired', async () => {
+    const { el, wait, button } = await render('/games?q=cascadia');
+    calls[0].reject(new HttpErrorResponse({ status: 401, error: { error: 'Unauthorized' } }));
+    await wait();
+    expect(el.textContent).toContain('Log in to search BoardGameGeek');
+    expect(el.textContent).not.toContain('Unauthorized');
+    expect(el.querySelector('[role=status]')!.textContent).toBe('Log in to search BoardGameGeek');
+    expect(el.querySelector('a[href="/login"]')).not.toBeNull();
+    expect(button('Try again')).toBeUndefined();
+    expect(button('placeholder')).toBeUndefined();
+  });
+
   it('has a message of its own when the server sends none', async () => {
     const { el, wait } = await render('/games?q=casc');
     calls[0].reject(new HttpErrorResponse({ status: 500, error: '<html>' }));
