@@ -124,6 +124,8 @@ Flow: **choose game → Start setup ⏱ → Start game ⏱ → scores → Finish
 
 **Left to its design:** how many taps the quickest log takes; how photos are stored and resized; whether a game in progress can be resumed on another device; how ratings work when one person plays the same game several times.
 
+**Design:** [2026-12-21-piece-3-logging-plays-design.md](2026-12-21-piece-3-logging-plays-design.md).
+
 ### 4. Friends and sharing
 
 **What it gives the user:** their plays reach the people they played with.
