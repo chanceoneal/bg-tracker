@@ -10,18 +10,16 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-19-piece-2-collection-design.md` (approved). Mockups: `docs/mockups/piece-2-computer.png` (layout B), `docs/mockups/piece-2-phone.png`. Conventions: `server/CLAUDE.md`, `src/CLAUDE.md`.
 
-## Progress (2026-12-19)
+## Progress (2026-12-20)
 
-Executed with superpowers:executing-plans on branch `piece-2-collection`. Tasks 2, 3 and 5–11 are done. Last full run: 337 app tests, 158 server tests, types, script tests and build all pass.
+Executed with superpowers:executing-plans on branch `piece-2-collection`. Tasks 1–11 are done, and Task 12 steps 1–4. Last full run: 337 app tests, 182 server tests, types, script tests and build (498 kB initial) all pass. A real collection imported locally: 103 games, removing and importing again, and a change made while the Worker was down all behaved as planned.
 
-**Waiting for a BoardGameGeek token.** It goes in `server/.dev.vars` as `BGG_TOKEN=...`. The deployed Worker has none either, so it needs `npx wrangler secret put BGG_TOKEN`. Ask the owner for the test username.
+The local `BGG_TOKEN` is set. The deployed Worker still needs `npx wrangler secret put BGG_TOKEN`.
 
 **Left, in order:**
 
-1. Task 1 from step 3: run `server/scripts/fetch-collection.mjs`. It has only been tried against a stand-in.
-2. Task 4: the preview endpoint. Until then the import screen can't finish; it has only been tried against a faked answer.
-3. Task 12: step 1 again, then steps 2, 5 and 6. Steps 3 and 4 passed early, at `27c53db`.
-4. One review of the whole branch by a fresh reviewer, one round of fixes, then superpowers:finishing-a-development-branch. Don't merge or deploy before that; ask the owner before deploying.
+1. One review of the whole branch by a fresh reviewer, one round of fixes, then superpowers:finishing-a-development-branch. Don't merge or deploy before that; ask the owner before deploying.
+2. Task 12 steps 5 and 6, on the deployed app.
 
 **Rulings made while building** (repeat them in the final message, with what each costs if wrong):
 
@@ -31,6 +29,8 @@ Executed with superpowers:executing-plans on branch `piece-2-collection`. Tasks 
 4. Task 8: an owned expansion that only extends another expansion keeps its own row, or it would vanish under a hidden one. Cost: an extra row.
 5. Task 9: the Minutes and Weight columns are hidden when the table is narrower than 672px, because the side menu leaves too little room at 760px. Cost: two columns missing on narrow tablets.
 6. Task 9: `CollectionService` also exposes the stored copies of listed games, for the Collection tab and the game page. Cost: none.
+7. Task 4: BGG log lines name the path without its query, for searches too, so usernames stay out of the Worker's logs. Cost: a failed search's log no longer shows what was searched.
+8. Task 4: `removed` holds all of the user's deleted entries, not only those for games in the preview, because D1 allows 100 bound parameters. Cost: a larger answer for someone who has removed many games.
 
 ## Global Constraints
 
@@ -450,8 +450,8 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
 
 ### Task 12: Check the whole thing
 
-- [ ] **Step 1: Run everything:** server tests and types, frontend tests, `npm run test:scripts`, `npm run build`. Expected: all pass, with the build under its limit.
-- [ ] **Step 2: Try it locally** on a build served by `npm run dev:api`, after `npm --prefix server run db:migrate:local`, with a test account: import a real collection; remove a game and import again (it is unticked under Removed before); go offline in the browser, change a list, reconnect.
+- [x] **Step 1: Run everything:** server tests and types, frontend tests, `npm run test:scripts`, `npm run build`. Expected: all pass, with the build under its limit.
+- [x] **Step 2: Try it locally** on a build served by `npm run dev:api`, after `npm --prefix server run db:migrate:local`, with a test account: import a real collection; remove a game and import again (it is unticked under Removed before); go offline in the browser, change a list, reconnect.
 - [x] **Step 3: Check an upgrade:** open the app with a database made by `main`, then load this branch. Placeholders are still there and entries from another browser arrive.
 - [x] **Step 4: Check two devices:** in two browser profiles, take both offline, add one game to Owned in one and Want to Play in the other, reconnect both. Both lists have it on both.
 - [ ] **Step 5: Ask the owner before deploying.** Deploying needs `npm --prefix server run db:migrate:remote` first, then `npm run deploy`. Afterwards, import the largest collection on the live app and look in the Worker's logs for CPU limit errors. If there are any, use the fallback in the spec's "Check first", point 4.
