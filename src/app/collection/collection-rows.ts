@@ -18,7 +18,10 @@ export type CollectionRow = GameIdentity & {
   lists: ReadonlySet<ListName>;
 };
 
-/** The rows of a list. An owned expansion is counted under its owned base game instead of having a row. */
+/**
+ * The rows of a list. An owned expansion is counted under its owned base game instead of having a row.
+ * A base game that isn't owned counts none: its owned expansions have rows of their own.
+ */
 export function buildRows(entries: CollectionEntry[], games: Games, view: View): CollectionRow[] {
   const lists = new Map<number, Set<ListName>>();
   const owned = new Map<number, GameIdentity['kind']>();
@@ -39,7 +42,7 @@ export function buildRows(entries: CollectionEntry[], games: Games, view: View):
     .filter(entry => !hidden(entry.bggId))
     .map(entry => {
       const game = games.get(entry.bggId);
-      const mine = expansions.get(entry.bggId) ?? [];
+      const mine = owned.has(entry.bggId) ? (expansions.get(entry.bggId) ?? []) : [];
       const players = playersWithExpansions(game, mine.map(id => games.get(id)));
       return {
         bggId: entry.bggId,

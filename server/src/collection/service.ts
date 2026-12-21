@@ -1,14 +1,11 @@
 import type { BggClient } from '../bgg/client.js';
 import type { ParsedCollectionItem } from '../bgg/parse.js';
-
-export type ListName = 'owned' | 'wishlist' | 'want_to_play';
-
-const LIST_ORDER: ListName[] = ['owned', 'wishlist', 'want_to_play'];
+import { LIST_NAMES, type GameKind, type ListName } from './types.js';
 
 /** BGG's wishlist priority 5 means "Don't buy this". */
 const DONT_BUY = 5;
 
-export type PreviewGame = { bggId: number; name: string; kind: 'base' | 'expansion'; lists: ListName[] };
+export type PreviewGame = { bggId: number; name: string; kind: GameKind; lists: ListName[] };
 export type Preview = { games: PreviewGame[]; removed: { bggId: number; list: ListName }[] };
 
 function listsOf(item: ParsedCollectionItem): ListName[] {
@@ -26,8 +23,8 @@ function listsOf(item: ParsedCollectionItem): ListName[] {
  */
 export function toPreviewGames(base: ParsedCollectionItem[], expansions: ParsedCollectionItem[]): PreviewGame[] {
   const expansionIds = new Set(expansions.map((item) => item.bggId));
-  const games = new Map<number, { name: string; kind: PreviewGame['kind']; lists: Set<ListName> }>();
-  const add = (item: ParsedCollectionItem, kind: PreviewGame['kind']) => {
+  const games = new Map<number, { name: string; kind: GameKind; lists: Set<ListName> }>();
+  const add = (item: ParsedCollectionItem, kind: GameKind) => {
     const game = games.get(item.bggId) ?? { name: item.name, kind, lists: new Set<ListName>() };
     for (const list of listsOf(item)) game.lists.add(list);
     games.set(item.bggId, game);
@@ -39,7 +36,7 @@ export function toPreviewGames(base: ParsedCollectionItem[], expansions: ParsedC
   for (const [bggId, { name, kind, lists }] of games) {
     if (lists.has('owned')) lists.delete('wishlist');
     if (lists.size === 0) continue;
-    result.push({ bggId, name, kind, lists: LIST_ORDER.filter((list) => lists.has(list)) });
+    result.push({ bggId, name, kind, lists: LIST_NAMES.filter((list) => lists.has(list)) });
   }
   return result;
 }

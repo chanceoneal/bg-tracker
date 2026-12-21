@@ -1,9 +1,10 @@
 import { sValidator } from '@hono/standard-validator';
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono } from 'hono';
 import * as v from 'valibot';
 import { bggClient } from '../bgg/client.js';
 import type { AppEnv } from '../env.js';
 import { authenticate } from '../middleware/authenticate.js';
+import { limitPerUser } from '../middleware/rate-limit.js';
 import { rejectInvalid } from '../validation.js';
 import { CollectionService } from './service.js';
 
@@ -20,11 +21,7 @@ const previewSchema = v.object(
   USERNAME_MESSAGE,
 );
 
-const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const { success } = await c.env.COLLECTION_LIMITER.limit({ key: c.get('user').userId });
-  if (!success) return c.json({ error: 'Too many imports, try again in a minute' }, 429);
-  await next();
-};
+const rateLimit = limitPerUser((env) => env.COLLECTION_LIMITER, 'Too many imports, try again in a minute');
 
 export const collectionRoutes = new Hono<AppEnv>()
   .use(authenticate)

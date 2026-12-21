@@ -48,6 +48,12 @@ export class SyncStore {
     this.scheduleSync();
   }
 
+  /** IDs of the records of `table` whose removal hasn't reached the server yet. */
+  async pendingDeletes(table: SyncedTableName): Promise<Set<string>> {
+    const outbox = await this.dbs.current().outbox.toArray();
+    return new Set(outbox.filter(entry => entry.table === table && entry.op === 'delete').map(entry => entry.recordId));
+  }
+
   pendingCount(): Promise<number> {
     return this.dbs.current().outbox.count();
   }

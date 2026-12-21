@@ -93,6 +93,7 @@
                 <label class="flex min-h-12 cursor-pointer items-center gap-3 py-2">
                   <input
                     type="checkbox"
+                    [attr.aria-label]="row.game.name + ': ' + listNames(row)"
                     [checked]="ticked().has(row)"
                     (change)="toggle(row)"
                     class="size-5 flex-none cursor-pointer accent-blue-600 dark:scheme-dark" />

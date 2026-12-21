@@ -126,6 +126,15 @@ describe('SyncStore', () => {
     });
   });
 
+  it('lists the IDs of deletes still waiting, for one table', async () => {
+    await store.apply([
+      { op: 'remove', table: 'collection_entries', id: 'gone' },
+      { op: 'upsert', table: 'collection_entries', record: { id: 'kept', bggId: 1, list: 'owned', name: 'A', kind: 'base' } },
+      { op: 'remove', table: 'placeholder_games', id: 'other-table' },
+    ]);
+    expect(await store.pendingDeletes('collection_entries')).toEqual(new Set(['gone']));
+  });
+
   it('exposes the live outbox count', async () => {
     await store.upsert('placeholder_games', record);
     await vi.waitFor(() => {

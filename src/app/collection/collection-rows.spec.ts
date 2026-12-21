@@ -57,6 +57,15 @@ describe('buildRows', () => {
     expect(names(entries, stored(ROOT, RIVERFOLK), 'owned')).toEqual(['Riverfolk']);
   });
 
+  it("doesn't count an owned expansion under a base game that isn't owned", () => {
+    const entries = [entry(ROOT, 'wishlist'), entry(RIVERFOLK, 'owned')];
+    const games = stored(ROOT, RIVERFOLK);
+    expect(names(entries, games, 'wishlist')).toEqual(['Root']);
+    expect(names(entries, games, 'all')).toEqual(['Riverfolk', 'Root']);
+    const root = buildRows(entries, games, 'wishlist')[0];
+    expect([root.minPlayers, root.maxPlayers]).toEqual([2, 4]);
+  });
+
   it('moves an expansion under its base game once the link is known', () => {
     const entries = [entry(ROOT, 'owned'), entry(RIVERFOLK, 'owned')];
     expect(names(entries, stored(), 'owned')).toEqual(['Riverfolk', 'Root']);

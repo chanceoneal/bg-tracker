@@ -34,6 +34,11 @@ describe('parseCollection', () => {
     expect(item?.name).toBe('Tea & Biscuits &amp; More');
   });
 
+  it('names an item without a name by its ID, since a record needs a name', () => {
+    const xml = collectionXml(collectionItem(9, 'boardgame', 'x', { own: true }).replace('<name sortindex="1">x</name>', ''));
+    expect(parseCollection(xml)[0]?.name).toBe('#9');
+  });
+
   it('reads an empty collection', () => {
     expect(parseCollection(COLLECTION_EMPTY)).toEqual([]);
   });

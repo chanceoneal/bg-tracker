@@ -1,10 +1,11 @@
 import { sValidator } from '@hono/standard-validator';
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono } from 'hono';
 import * as v from 'valibot';
 import { bggClient } from '../bgg/client.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { authenticate } from '../middleware/authenticate.js';
+import { limitPerUser } from '../middleware/rate-limit.js';
 import { rejectInvalid } from '../validation.js';
 import { GamesService } from './service.js';
 import { getGames } from './store.js';
@@ -22,11 +23,7 @@ const loadSchema = v.object({
   ),
 });
 
-const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const { success } = await c.env.GAMES_LIMITER.limit({ key: c.get('user').userId });
-  if (!success) return c.json({ error: 'Too many searches, try again in a minute' }, 429);
-  await next();
-};
+const rateLimit = limitPerUser((env) => env.GAMES_LIMITER, 'Too many searches, try again in a minute');
 
 export const gamesRoutes = new Hono<AppEnv>()
   .use(authenticate)

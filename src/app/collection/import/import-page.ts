@@ -5,10 +5,10 @@ import { TimeoutError } from 'rxjs';
 
 import { BggCreditComponent } from '../../games/bgg-credit';
 import { AuthService } from '../../services/auth.service';
-import { AppDb } from '../../sync/app-db';
 import { DbService } from '../../sync/db.service';
 import { NetworkService } from '../../sync/network.service';
 import { SyncEngine } from '../../sync/sync-engine';
+import { SyncStore } from '../../sync/sync-store';
 import { CollectionService } from '../collection.service';
 import { LISTS } from '../collection.types';
 import { entryId } from '../entry-id';
@@ -37,6 +37,7 @@ export class ImportPageComponent {
   private readonly dbs = inject(DbService);
   private readonly engine = inject(SyncEngine);
   private readonly router = inject(Router);
+  private readonly store = inject(SyncStore);
   protected readonly online = inject(NetworkService).online;
 
   protected readonly linkClass = 'min-h-11 cursor-pointer text-[13px] font-semibold text-blue-600 dark:text-blue-400';
@@ -91,7 +92,7 @@ export class ImportPageComponent {
         const preview = await this.api.preview(username);
         if (run !== this.run) return;
         if (preview !== 'preparing') {
-          const plan = planImport(preview, await db.collection_entries.toArray(), await this.pendingRemovals(db, preview));
+          const plan = planImport(preview, await db.collection_entries.toArray(), await this.pendingRemovals(preview));
           if (run === this.run) this.review(preview, plan);
           return;
         }
@@ -151,11 +152,8 @@ export class ImportPageComponent {
   }
 
   /** Removals the server hasn't heard of. The outbox holds only their IDs, so compare with the preview's. */
-  private async pendingRemovals(db: AppDb, preview: Preview): Promise<Preview['removed']> {
-    const outbox = await db.outbox.toArray();
-    const removed = new Set(
-      outbox.filter(entry => entry.table === 'collection_entries' && entry.op === 'delete').map(entry => entry.recordId),
-    );
+  private async pendingRemovals(preview: Preview): Promise<Preview['removed']> {
+    const removed = await this.store.pendingDeletes('collection_entries');
     const userId = this.auth.user()?.id;
     if (removed.size === 0 || !userId) return [];
     const places = preview.games.flatMap(({ bggId, lists }) => lists.map(list => ({ bggId, list })));

@@ -151,7 +151,8 @@ export function parseCollection(xml: string): ParsedCollectionItem[] {
     const name = typeof item.name === 'object' ? item.name['#text'] : item.name;
     return {
       bggId: Number(item.objectid),
-      name: String(name ?? ''),
+      // A record needs a name; the game's details replace it on screen once they load.
+      name: name ? String(name) : `#${item.objectid}`,
       own: status.own === '1',
       wishlist: status.wishlist === '1',
       wishlistPriority: num(status.wishlistpriority),

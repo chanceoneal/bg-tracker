@@ -12,13 +12,13 @@
 
 ## Progress (2026-12-20)
 
-Executed with superpowers:executing-plans on branch `piece-2-collection`. Tasks 1–11 are done, and Task 12 steps 1–4. Last full run: 337 app tests, 182 server tests, types, script tests and build (498 kB initial) all pass. A real collection imported locally: 103 games, removing and importing again, and a change made while the Worker was down all behaved as planned.
+Executed with superpowers:executing-plans on branch `piece-2-collection`. Tasks 1–11 are done, Task 12 steps 1–4, and the branch review with its round of fixes. Last full run: 339 app tests, 183 server tests, types, script tests and build (498 kB initial) all pass. A real collection imported locally: 103 games, removing and importing again, and a change made while the Worker was down all behaved as planned.
 
 The local `BGG_TOKEN` is set. The deployed Worker still needs `npx wrangler secret put BGG_TOKEN`.
 
 **Left, in order:**
 
-1. One review of the whole branch by a fresh reviewer, one round of fixes, then superpowers:finishing-a-development-branch. Don't merge or deploy before that; ask the owner before deploying.
+1. superpowers:finishing-a-development-branch. Ask the owner before merging or deploying.
 2. Task 12 steps 5 and 6, on the deployed app.
 
 **Rulings made while building** (repeat them in the final message, with what each costs if wrong):
@@ -31,6 +31,10 @@ The local `BGG_TOKEN` is set. The deployed Worker still needs `npx wrangler secr
 6. Task 9: `CollectionService` also exposes the stored copies of listed games, for the Collection tab and the game page. Cost: none.
 7. Task 4: BGG log lines name the path without its query, for searches too, so usernames stay out of the Worker's logs. Cost: a failed search's log no longer shows what was searched.
 8. Task 4: `removed` holds all of the user's deleted entries, not only those for games in the preview, because D1 allows 100 bound parameters. Cost: a larger answer for someone who has removed many games.
+9. Review: an owned expansion counts under its base game's row only when that base game is owned, as the spec says; before, a Wishlist base game also counted it, though it had its own row. Cost: none.
+10. Review: a BGG item without a name is imported as `#<id>`, because the server refuses a record without one. Cost: that name until details load.
+11. Review, left for the owner: an item marked want to buy with wishlist priority 5 goes on Wishlist, reading the spec's "Wishlist or want to buy → Wishlist, except wishlist priority 5" as the exception applying to the wishlist only. Cost if wrong: such games are offered for Wishlist.
+12. Review, left as is: the Log in link shown when the login expires during an import doesn't return to the import. The import screen reads the device database once rather than with `liveSignal`, since its review is a snapshot. The collection table's `matchMedia('(min-width: 47.5rem)')` repeats the `nav:` breakpoint. Cost: a second step after logging in; the breakpoint must be changed in two places.
 
 ## Global Constraints
 

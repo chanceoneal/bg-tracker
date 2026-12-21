@@ -1,4 +1,5 @@
 import type { Env } from '../env.js';
+import type { GameKind } from '../collection/types.js';
 import { ApiError } from '../errors.js';
 import {
   isResult,
@@ -44,7 +45,7 @@ export class BggClient {
    * Reads one kind of a user's collection, without status filters. Returns null while BGG is still preparing it
    * (202): BGG prepares it in the background, so the caller asks again later rather than this client waiting.
    */
-  async collection(username: string, kind: 'base' | 'expansion'): Promise<ParsedCollectionItem[] | null> {
+  async collection(username: string, kind: GameKind): Promise<ParsedCollectionItem[] | null> {
     const params = new URLSearchParams({ username });
     if (kind === 'base') params.set('excludesubtype', 'boardgameexpansion');
     else params.set('subtype', 'boardgameexpansion');

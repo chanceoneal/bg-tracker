@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { GAME_KINDS, LIST_NAMES } from '../collection/types.js';
 
 /** A table whose records sync between devices and the server. Later pieces register more. */
 export type SyncedTable = {
@@ -38,13 +39,13 @@ const collectionEntries: SyncedTable = {
   schema: v.object({
     id: v.pipe(v.string(), v.uuid('id must be a UUID')),
     bggId: v.pipe(v.number(), v.integer('bggId must be a whole number'), v.minValue(1, 'bggId must be positive')),
-    list: v.picklist(['owned', 'wishlist', 'want_to_play'], 'list must be owned, wishlist or want_to_play'),
+    list: v.picklist(LIST_NAMES, 'list must be owned, wishlist or want_to_play'),
     name: v.pipe(
       v.string(),
       v.minLength(1, 'Name is required'),
       v.maxLength(300, 'Name must be at most 300 characters'),
     ),
-    kind: v.picklist(['base', 'expansion'], 'kind must be base or expansion'),
+    kind: v.picklist(GAME_KINDS, 'kind must be base or expansion'),
   }),
   canWrite: (userId, existing) => !existing || existing.user_id === userId,
   visibility: { sql: 'user_id = ?', params: (userId) => [userId] },
