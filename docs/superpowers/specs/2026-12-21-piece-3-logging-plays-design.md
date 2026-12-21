@@ -1,7 +1,7 @@
 # Piece 3: logging plays
 
 **Date:** 2026-12-21
-**Status:** Draft. The four questions the feature map left open were answered by the owner on 2026-12-21; the rest awaits approval.
+**Status:** Approved by the owner on 2026-12-21.
 **Builds on:** [Piece 1](2026-12-17-piece-1-games-and-offline-design.md), [Piece 2](2026-12-19-piece-2-collection-design.md) · **Decisions:** [ADR 0002](../../adr/0002-own-sync-layer.md) · **Feature map:** [2026-12-17-feature-map-design.md](2026-12-17-feature-map-design.md) · **Mockups:** `play-choose`, `play-setup`, `play-timers`, `play-scores`, `play-finish`, `play-saved` in [docs/mockups/index.html](../../mockups/index.html)
 
 Items marked *(proposed)* are Claude's calls. The owner can change any of them.
