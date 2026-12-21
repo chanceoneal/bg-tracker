@@ -16,6 +16,7 @@ Record a play at the table without getting in the way of the game. The phone is 
 - The full flow on one phone: choose game → **Start setup** ⏱ → **Start game** ⏱ → scores → result, rating, photos → **Save**.
 - A play in progress syncs, so it can be started on one device and finished on another (owner, 2026-12-21).
 - Times survive a locked screen, a closed app and a dead battery (decision 6), and can be edited afterwards.
+- Setup and game timers can be paused and resumed (owner, 2026-12-21).
 - One score per player, and a result that is suggested from the scores and confirmed by the user (decision 2): winners, a co-op win or loss, or teams.
 - **One rating per game per person, the latest replaces the earlier one** (owner, 2026-12-21).
 - One or more board photos per play, **shrunk on the device** before they are stored (owner, 2026-12-21).
@@ -28,7 +29,6 @@ Record a play at the table without getting in the way of the game. The phone is 
 - Plays showing up in other players' histories (piece 4), duplicate detection (piece 4).
 - Game nights. A play is always logged on its own here; piece 5 adds the night around it (decision 4).
 - Custom scoresheets (piece 6), stats and the full searchable history (piece 7), reading scores from photos (piece 8).
-- Pausing a timer *(proposed)*. A paused game is fixed by editing the time afterwards.
 
 ## Anti-goals
 
@@ -87,6 +87,7 @@ Three new synced tables, all visible to and writable by their owner only, as wit
 | `setupStartedAt` | `setup_started_at` | ISO timestamp or null |
 | `gameStartedAt` | `game_started_at` | ISO timestamp or null |
 | `endedAt` | `ended_at` | ISO timestamp or null |
+| `pauses` | `pauses` | JSON array of `{ start, end \| null }` ISO timestamps, at most 50. Empty when never paused |
 | `scoring` | `scoring` | `highest`, `lowest`, `coop`, `teams` or `none` |
 | `coopResult` | `coop_result` | `won`, `lost` or null; only for `coop` |
 | `players` | `players` | JSON array, at most 20, see below |
@@ -102,8 +103,9 @@ A player: `{ id, guestId | null, isMe, name, score | null, team | null, won }`.
 - `won` is stored, never worked out when reading (decision 2). For `coop` every player's `won` matches `coopResult`. For `teams` every player on a winning team has `won: true`.
 
 **Times.** Durations are never counted on the device; the screens show the difference between two timestamps (decision 6).
-- Setup lasts from `setupStartedAt` to `gameStartedAt`. The game lasts from `gameStartedAt` to `endedAt`.
-- Editing a time afterwards moves the timestamps: editing setup to 6 minutes moves `setupStartedAt` to 6 minutes before `gameStartedAt`; editing the game to 48 minutes moves `endedAt` *(proposed)*. A play with no timer can be given times the same way, counted back from when it was saved.
+- Setup lasts from `setupStartedAt` to `gameStartedAt`, and the game from `gameStartedAt` to `endedAt`, each minus the paused time inside it.
+- **Pauses** are stored as timestamps too, so a paused clock stays paused through a locked screen or a closed app. At most one pause is open (`end: null`), and only while the play is `in_progress`. A pause that spans **Start game** counts towards neither phase: it is split at `gameStartedAt` and both halves are subtracted.
+- Editing a time afterwards moves the timestamps: editing setup to 6 minutes moves `setupStartedAt` to 6 minutes before `gameStartedAt`; editing the game to 48 minutes moves `endedAt` *(proposed)*. Editing a phase's time removes that phase's pauses, so the number typed is the number kept. A play with no timer can be given times the same way, counted back from when it was saved.
 - A play saved without timing has all three null, and stats leave it out of play times.
 
 **`guests`**: names the user has played with who have no account.
@@ -129,7 +131,7 @@ Deleting the record removes the rating. The same ID on every device means two de
 
 **Device:** a new `AppDb` version adds the three stores (`plays: 'id, status, playedOn, bggId, placeholderId'`, `guests: 'id, name'`, `ratings: 'id, bggId'`) and the local-only stores for photos (section 4). Its upgrade deletes the sync cursor, as `src/CLAUDE.md` requires.
 
-**Server:** one migration with the three tables. Validation checks the rules above: exactly one of `bggId` and `placeholderId`, `coopResult` only with `coop`, 1–20 players, unique player IDs, at most one `isMe`, and `won` matching `coopResult` for co-op. A record that breaks them is refused like any other change.
+**Server:** one migration with the three tables. Validation checks the rules above: exactly one of `bggId` and `placeholderId`, `coopResult` only with `coop`, 1–20 players, unique player IDs, at most one `isMe`, `won` matching `coopResult` for co-op, and pauses in order, not overlapping, inside the play's times, with an open pause only while `in_progress`. A record that breaks them is refused like any other change.
 
 ### 2. Starting a play
 
@@ -156,10 +158,12 @@ Deleting the record removes the rating. The same ID on every device means two de
 **Timers** (same address, the play's state decides what shows):
 - **Start setup** sets `setupStartedAt`. The screen shows the setup clock and **Start game**, which sets `gameStartedAt`. Then it shows the game clock and **Finish**, which sets `endedAt` and opens scores.
 - **Start game** can also be pressed from the players screen, skipping setup.
+- **Pause** sits next to the main button while either clock runs. It adds an open pause; the clock stops and shows "Paused", and the button becomes **Resume**, which closes the pause. **Start game** or **Finish** pressed while paused closes the pause at that moment.
+- The play-in-progress bar and the In progress list show "Paused" for a paused play, and Pause and Resume are also on the bar *(proposed)*, so a play can be paused from any screen.
 - Clocks are drawn from the timestamps once a second while visible, so a locked phone or a closed tab loses nothing.
 - **Add photo** and **Scores so far** are on the timer screen.
 - **A play-in-progress bar** sits above the tabs on every other screen while the user has a running play, with the game and the running clock. Tapping it opens the play. With more than one running, it shows the newest and "+1 more".
-- **Another device:** a play started on the phone shows in In progress on the computer once it syncs, and either device can carry on. Each timer button writes the play, so whichever device presses Finish first wins; the other device's screen updates when it syncs. If both press a button offline, the later sync wins (ADR 0002) and the user can edit the times *(proposed)*.
+- **Another device:** a play started on the phone shows in In progress on the computer once it syncs, and either device can carry on. Each timer button, Pause and Resume included, writes the play, so whichever device presses Finish first wins; the other device's screen updates when it syncs. If both press a button offline, the later sync wins (ADR 0002) and the user can edit the times *(proposed)*.
 - A play still `in_progress` after 24 hours is shown in In progress as "Started yesterday · Finish or discard", with its clock stopped at 24 hours *(proposed)*. Nothing is finished or discarded automatically.
 
 **Scores** (mockup `play-scores`):
@@ -211,7 +215,7 @@ Timer clocks have a label ("Game time, 32 minutes") and are not announced every 
 
 - **Sync:** valid and refused `plays`, `guests`, `ratings` and `play_photos` records: both or neither of game and placeholder, co-op result without co-op, more than 20 players, duplicate player IDs, two `isMe`, another user's record; the cursor reset on upgrade.
 - **Device:** the same user and game always give the same rating ID; saving a play and its rating is all or nothing; matching a placeholder moves its plays.
-- **Times:** durations from timestamps; editing a duration moves the right timestamp; a clock after the app restarts; the 24-hour cut-off.
+- **Times:** durations from timestamps; durations minus pauses, including one that spans Start game; a pause that stays paused after the app restarts; Start game and Finish while paused; editing a duration removes its pauses; refused pause lists (overlapping, out of order, open on a finished play); editing a duration moves the right timestamp; a clock after the app restarts; the 24-hour cut-off.
 - **Result:** highest, lowest, ties, teams with totals, co-op, no scores; the user's change is what is saved.
 - **Players:** starting from the last play; adding a new guest; a guest in use can't be removed.
 - **Photos:** resize and orientation; metadata dropped; the uploader waits for the record to sync, retries, one tab at a time; never deletes an unsent blob. Server: owner only, size and type checks, a missing record, R2 storage and serving, the cron cleanup.
@@ -231,7 +235,7 @@ Timer clocks have a label ("Game time, 32 minutes") and are not announced every 
 ## Done when
 
 - On the deployed app, on a phone: log a play with game, players and Save in three taps or fewer.
-- Start setup, lock the phone for ten minutes, unlock: the clock is right. Close the app, reopen: the play is still running.
+- Start setup, lock the phone for ten minutes, unlock: the clock is right. Pause the game for five minutes, close the app, reopen and resume: the game time leaves out those five minutes. Close the app, reopen: the play is still running.
 - Start a play on the phone, finish it on the computer.
 - In airplane mode: log a full play with scores, a rating and two photos; reconnect, and the play and photos appear on the computer.
 - A co-op loss, a lowest-score win and a team game each save the result chosen.
