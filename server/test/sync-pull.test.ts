@@ -92,7 +92,7 @@ describe('GET /api/sync/pull', () => {
     await push(token, [mutation('upsert', crypto.randomUUID())]);
     const { seq } = (await env.DB.prepare('SELECT seq FROM sync_seq').first<{ seq: number }>())!;
     const body = await (await getPull(token, String(seq))).json<Pulled>();
-    expect(body).toEqual({ changes: { placeholder_games: [], collection_entries: [] }, cursor: seq, hasMore: false });
+    expect(body).toEqual({ changes: { placeholder_games: [], collection_entries: [], plays: [], guests: [], ratings: [], play_photos: [] }, cursor: seq, hasMore: false });
   });
 
   it('rejects a negative or non-numeric since', async () => {
