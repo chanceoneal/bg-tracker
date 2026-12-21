@@ -34,6 +34,8 @@ src/
 │   ├── shell/                # Frame around logged-in screens: header, tabs, side menu, sync status, account menu
 │   ├── games/                # Search, game page, placeholder page; GameRepository (device copies) and Placeholders
 │   ├── collection/           # Owned, Wishlist and Want to Play: CollectionService, DetailsLoader, the Collection tab
+│   ├── plays/                # The Play tab, the play flow, saved plays, guests and ratings; pure play-times and play-result
+│   ├── photos/               # Shrinking, storing and uploading play photos
 │   ├── sync/                 # Device database, SyncStore, SyncEngine, LogoutService
 │   ├── login/, register/
 │   ├── theme-toggle/         # Dark/light mode toggle
@@ -80,6 +82,9 @@ export class Example {
 - A change the server refuses is undone on the device and kept in `meta` under `rejections` until the user has opened and closed the sync details. `lastError` is only for failed runs; the next successful run clears it.
 - Change lists through `CollectionService`, which keeps owned games off Wishlist. `DetailsLoader` fetches details for listed games the device has no copy of.
 - BoardGameGeek games are cached copies, not synced data: use `GameRepository`.
+- Change plays through `PlaysService`; times and results come from the pure functions in `plays/play-times.ts` and `plays/play-result.ts`, so screens never work them out themselves. A play's `playedOn` is the device's local date when it was created, with no shift for late nights.
+- A rating's id is worked out from the user and game (`plays/rating-id.ts`), so two devices rating the same game write one record. Work it out before a Dexie transaction: hashing inside one ends it.
+- Photos are shrunk on the device, kept in `photoBlobs` and queued in `photoUploads`; `PhotoUploader` sends each one once its `play_photos` record has synced. They aren't synced data: the record is, the image is in R2.
 - Log out through `LogoutService`, which warns about unsent changes, deletes the device database and always ends logged out; the login page says so if the database couldn't be deleted. `AuthService.logout()` alone does neither.
 - `authenticated` stays true with an expired token, so the app opens offline; check `sessionExpired` for a usable login.
 - `ngsw-config.json` prefetches the app, every lazy chunk and the icon font, and caches `/img/bgg/`. It doesn't cache `/api`.
