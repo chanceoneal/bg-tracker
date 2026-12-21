@@ -83,7 +83,7 @@ Three new synced tables, all visible to and writable by their owner only, as wit
 | `bggId` | `bgg_id` | The game, or null when it is a placeholder |
 | `placeholderId` | `placeholder_id` | A `placeholder_games` ID, or null. Exactly one of the two is set |
 | `gameName` | `game_name` | 1–300 characters, copied so the play can be shown before the game is loaded |
-| `playedOn` | `played_on` | `YYYY-MM-DD`, the evening the play belongs to, in the device's time zone. Editable |
+| `playedOn` | `played_on` | `YYYY-MM-DD`, the device's local date when the play was created, with no shift for late nights. It stays the same when the play ends after midnight. Editable |
 | `setupStartedAt` | `setup_started_at` | ISO timestamp or null |
 | `gameStartedAt` | `game_started_at` | ISO timestamp or null |
 | `endedAt` | `ended_at` | ISO timestamp or null |

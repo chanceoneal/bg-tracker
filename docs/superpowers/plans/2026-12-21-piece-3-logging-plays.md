@@ -30,7 +30,7 @@
 
 1. **JSON fields in sync.** `SyncedTable` gets `json?: string[]`: those fields are stored as TEXT, stringified on push and parsed on pull. `players` and `pauses` use it. The schema validates the parsed value.
 2. **Server-set fields.** `SyncedTable` gets `serverFields?: Record<string, string>`: returned on pull, never written by a push, and left alone when a push updates the row. The device lists them in `SERVER_FIELDS`, which `toLocal` keeps and the outbox leaves out. `play_photos.uploaded` is the only one.
-3. **`playedOn` is the device's local date of when the play was created, less 5 hours,** so a play started at 1 a.m. belongs to the evening before. Cost if wrong: late plays land on the next day until edited.
+3. **`playedOn` is the device's local date when the play was created, with no shift** (owner, 2026-12-21: people do play at 3 a.m.). A play started at 1 a.m. is dated that day. It doesn't change when the play ends after midnight, and it can be edited.
 4. **"The last play" for default players is the play with the latest `createdAt`,** finished or not, any game. Its players are copied with new player IDs and no scores.
 5. **"Played recently"** is the distinct games of finished plays, newest `playedOn` then `createdAt` first, 8 of them.
 6. **Scores accept negative numbers and up to two decimals.** An empty field is `null`, not 0.
@@ -216,7 +216,7 @@
   - Pauses: one closed pause is subtracted; an open pause stops the clock at its start; a pause spanning `gameStartedAt` is split and both halves subtracted; `startGame` and `finish` while paused close the pause at `now`; `pause` while paused and `resume` while running change nothing.
   - Clocks stop at 24 hours for a stale play.
   - `setSetupMinutes(6)` moves `setupStartedAt` to 6 minutes before `gameStartedAt` and removes setup's pauses; `setGameMinutes(48)` moves `endedAt` and removes the game's pauses; on an untimed play both count back from `savedAt`.
-  - `playedOnFor`: 23:50 → that day; 01:00 → the day before; 05:00 → that day.
+  - `playedOnFor`: the device's local date, unshifted: 23:50 → that day; 00:00 and 03:00 → that day too.
   - Ranks: highest, lowest, ties share a rank (1, 1, 3), unscored players unranked; `coop` and `none` give no ranks.
   - Suggestions: best score wins, ties give several winners, teams pick the best team total, `coop` and `none` suggest nobody, nobody scored suggests nobody.
   - `applyResult` for coop sets every player's `won` to match; for teams marks the whole team.
