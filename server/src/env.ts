@@ -5,6 +5,7 @@ export type Env = {
   ASSETS: Fetcher;
   AUTH_LIMITER: RateLimit;
   GAMES_LIMITER: RateLimit;
+  COLLECTION_LIMITER: RateLimit;
   JWT_SECRET?: string;
   JWT_EXPIRES_IN?: string;
   BGG_TOKEN?: string;

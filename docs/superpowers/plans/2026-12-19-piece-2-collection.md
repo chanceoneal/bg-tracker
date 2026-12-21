@@ -176,25 +176,25 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
   ```
   `POST /api/collection/import-preview` `{ username }` → 200 `Preview`, or 202 `{ status: 'preparing' }`.
 
-- [ ] **Step 1: Write the failing parser and mapping tests:**
+- [x] **Step 1: Write the failing parser and mapping tests:**
   - `keeps names as text`: `1830` → `'1830'`, `007` → `'007'`.
   - `maps statuses to lists`: Cascadia → `['owned', 'want_to_play']`; Root (want to buy) → `['wishlist']`; priority 3 → `['wishlist']`; priority 5 → left out; previously owned only → left out; owned and wishlist → `['owned']`.
   - `combines several copies`: Azul once, `['owned', 'want_to_play']`.
   - `treats a game in both responses as one expansion`.
   - `reads an empty collection` → `[]`.
-- [ ] **Step 2: Write the failing API tests.** Extend `mockBgg` with `collection?: (params: URLSearchParams) => string | Response`.
+- [x] **Step 2: Write the failing API tests.** Extend `mockBgg` with `collection?: (params: URLSearchParams) => string | Response`.
   - `returns games and the user's removed entries`: includes Landmarks with `kind: 'expansion'`; `removed` holds this user's deleted entry, and not their live entry or another user's deleted one.
   - `answers 202 while either response is being prepared`, for each of the two; BGG is called exactly twice, with no retry of the 202.
   - `names an unknown user`: 404 `No BoardGameGeek user is named "nobody"`.
   - `answers 503 when BGG stays busy`: 503 from BGG, after the usual one retry.
   - `refuses a blank or 51-character username` → 400; `trims the username`; a username with `&` and a space reaches BGG as one encoded parameter.
   - `requires a login` → 401; `limits requests`: the 31st in a minute → 429 `Too many imports, try again in a minute`.
-- [ ] **Step 3: Run both files.** Expected: FAIL.
-- [ ] **Step 4: Implement the parser.** Use a second `XMLParser` with tag values left as text (`parseTagValue: false`).
-- [ ] **Step 5: Implement `BggClient.collection`.** Send no status filters. Share the token, User-Agent, 429/5xx retry and body check with `get`; only 202 and BGG's error document are handled differently. Neither is cached.
-- [ ] **Step 6: Implement the service and routes,** mounted at `/api/collection`. Add ratelimit binding `COLLECTION_LIMITER`, namespace `1003`, 30 per 60 s, keyed by user ID, to `wrangler.jsonc` and `Env`.
-- [ ] **Step 7: Run the whole server suite and type check.** Expected: PASS.
-- [ ] **Step 8: Describe the endpoint in `server/CLAUDE.md`, then commit** — `Preview a BoardGameGeek collection before importing it`
+- [x] **Step 3: Run both files.** Expected: FAIL.
+- [x] **Step 4: Implement the parser.** Use a second `XMLParser` with tag values left as text (`parseTagValue: false`).
+- [x] **Step 5: Implement `BggClient.collection`.** Send no status filters. Share the token, User-Agent, 429/5xx retry and body check with `get`; only 202 and BGG's error document are handled differently. Neither is cached.
+- [x] **Step 6: Implement the service and routes,** mounted at `/api/collection`. Add ratelimit binding `COLLECTION_LIMITER`, namespace `1003`, 30 per 60 s, keyed by user ID, to `wrangler.jsonc` and `Env`.
+- [x] **Step 7: Run the whole server suite and type check.** Expected: PASS.
+- [x] **Step 8: Describe the endpoint in `server/CLAUDE.md`, then commit** — `Preview a BoardGameGeek collection before importing it`
 
 ---
 

@@ -24,6 +24,17 @@ export type ParsedGame = {
   baseGames: { bggId: number; name: string }[];
 };
 
+/** One `<item>` of a collection answer. BGG sends one per copy, so a game can appear more than once. */
+export type ParsedCollectionItem = {
+  bggId: number;
+  name: string;
+  own: boolean;
+  wishlist: boolean;
+  wishlistPriority: number | null;
+  wantToBuy: boolean;
+  wantToPlay: boolean;
+};
+
 type Node = Record<string, any>;
 
 const parser = new XMLParser({
@@ -31,6 +42,15 @@ const parser = new XMLParser({
   attributeNamePrefix: '',
   entityDecoder: htmlDecoder(),
   isArray: (tag, _path, _leaf, isAttribute) => !isAttribute && ['item', 'name', 'link', 'results', 'result', 'poll'].includes(tag),
+});
+
+// Collection names are element text, not attributes; leave them as text so "1830" and "007" stay as written.
+const collectionParser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '',
+  parseTagValue: false,
+  entityDecoder: htmlDecoder(),
+  isArray: (tag, _path, _leaf, isAttribute) => !isAttribute && tag === 'item',
 });
 
 const entities = htmlDecoder();
@@ -120,6 +140,23 @@ export function parseThings(xml: string): ParsedGame[] {
       thumbnailUrl: text(item.thumbnail),
       expansions: links(item, false),
       baseGames: links(item, true),
+    };
+  });
+}
+
+export function parseCollection(xml: string): ParsedCollectionItem[] {
+  const items: Node[] = collectionParser.parse(xml).items?.item ?? [];
+  return items.map((item) => {
+    const status: Node = item.status ?? {};
+    const name = typeof item.name === 'object' ? item.name['#text'] : item.name;
+    return {
+      bggId: Number(item.objectid),
+      name: String(name ?? ''),
+      own: status.own === '1',
+      wishlist: status.wishlist === '1',
+      wishlistPriority: num(status.wishlistpriority),
+      wantToBuy: status.wanttobuy === '1',
+      wantToPlay: status.wanttoplay === '1',
     };
   });
 }

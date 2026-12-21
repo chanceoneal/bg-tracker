@@ -3,6 +3,7 @@ import { scheduled } from './cron.js';
 import { assertJwtSecret, type AppEnv } from './env.js';
 import { onError } from './errors.js';
 import { authRoutes } from './auth/routes.js';
+import { collectionRoutes } from './collection/routes.js';
 import { gamesRoutes } from './games/routes.js';
 import { imageRoutes } from './images/routes.js';
 import { syncRoutes } from './sync/routes.js';
@@ -14,6 +15,7 @@ api.use('*', async (c, next) => {
 });
 api.get('/health', (c) => c.json({ status: 'ok' }));
 api.route('/auth', authRoutes);
+api.route('/collection', collectionRoutes);
 api.route('/games', gamesRoutes);
 api.route('/sync', syncRoutes);
 api.notFound((c) => c.json({ error: 'Not found' }, 404));
