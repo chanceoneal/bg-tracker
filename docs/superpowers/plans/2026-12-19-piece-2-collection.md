@@ -10,16 +10,16 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-19-piece-2-collection-design.md` (approved). Mockups: `docs/mockups/piece-2-computer.png` (layout B), `docs/mockups/piece-2-phone.png`. Conventions: `server/CLAUDE.md`, `src/CLAUDE.md`.
 
-## Progress (2026-12-20)
+## Progress (2026-12-21)
 
-Executed with superpowers:executing-plans on branch `piece-2-collection`. Tasks 1–11 are done, Task 12 steps 1–4, and the branch review with its round of fixes. Last full run: 339 app tests, 183 server tests, types, script tests and build (498 kB initial) all pass. A real collection imported locally: 103 games, removing and importing again, and a change made while the Worker was down all behaved as planned.
+Executed with superpowers:executing-plans on branch `piece-2-collection`. Tasks 1–11 are done, Task 12 steps 1–5, and the branch review with its round of fixes. Last full run: 339 app tests, 183 server tests, types, script tests and build (498 kB initial) all pass. A real collection imported locally: 103 games, removing and importing again, and a change made while the Worker was down all behaved as planned.
 
-The local `BGG_TOKEN` is set. The deployed Worker still needs `npx wrangler secret put BGG_TOKEN`.
+Deployed on 2026-12-21 (secret, remote migration, deploy). The owner imported their collection on the live app: the preview used 24 ms CPU, no errors in the Worker's logs, and D1 holds 104 entries (75 Owned, 23 Want to Play, 6 Wishlist), so the CPU fallback isn't needed.
 
 **Left, in order:**
 
-1. superpowers:finishing-a-development-branch. Ask the owner before merging or deploying.
-2. Task 12 steps 5 and 6, on the deployed app.
+1. Task 12 step 6, on the deployed app; the owner does the phone check.
+2. superpowers:finishing-a-development-branch. The branch is already deployed, so `main` should catch up; ask the owner before pushing or merging.
 
 **Rulings made while building** (repeat them in the final message, with what each costs if wrong):
 
@@ -458,5 +458,5 @@ The spec's facts about BGG collections are unconfirmed. Settle them before writi
 - [x] **Step 2: Try it locally** on a build served by `npm run dev:api`, after `npm --prefix server run db:migrate:local`, with a test account: import a real collection; remove a game and import again (it is unticked under Removed before); go offline in the browser, change a list, reconnect.
 - [x] **Step 3: Check an upgrade:** open the app with a database made by `main`, then load this branch. Placeholders are still there and entries from another browser arrive.
 - [x] **Step 4: Check two devices:** in two browser profiles, take both offline, add one game to Owned in one and Want to Play in the other, reconnect both. Both lists have it on both.
-- [ ] **Step 5: Ask the owner before deploying.** Deploying needs `npm --prefix server run db:migrate:remote` first, then `npm run deploy`. Afterwards, import the largest collection on the live app and look in the Worker's logs for CPU limit errors. If there are any, use the fallback in the spec's "Check first", point 4.
+- [x] **Step 5: Ask the owner before deploying.** Deploying needs `npm --prefix server run db:migrate:remote` first, then `npm run deploy`. Afterwards, import the largest collection on the live app and look in the Worker's logs for CPU limit errors. If there are any, use the fallback in the spec's "Check first", point 4.
 - [ ] **Step 6: Go through the spec's "Done when" list** on the deployed app, with the owner doing the phone check.
