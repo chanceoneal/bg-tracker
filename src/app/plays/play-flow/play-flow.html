@@ -1,0 +1,126 @@
+@let p = play();
+<div [class]="ui.narrow">
+  @if (p === undefined) {
+    <p class="sr-only">Loading</p>
+  } @else if (p === null && step() !== 'saved') {
+    <p class="rounded-[14px] border border-dashed px-4 py-6 text-center text-[13px] border-gray-300 dark:border-gray-700" [class]="ui.muted">
+      This play isn’t on this device.
+    </p>
+    <a routerLink="/play" [class]="ui.quiet" class="mt-2">Back to Play</a>
+  } @else if (p) {
+    @if (step() !== 'saved') {
+      <div class="flex items-center gap-3">
+        <app-game-thumb [bggId]="p.bggId" />
+        <div class="min-w-0 flex-1">
+          <p class="text-lg font-bold wrap-anywhere">{{ p.gameName }}</p>
+          <p class="text-[13px]" [class]="ui.muted">{{ names() }}</p>
+        </div>
+      </div>
+    }
+
+    @switch (step()) {
+      @case ('players') {
+        <h2 [class]="ui.heading">Players</h2>
+        <app-players-editor [play]="p" />
+        <div class="mt-5 flex flex-col gap-2">
+          <button type="button" [class]="ui.primary" [disabled]="busy()" (click)="startSetup()">
+            <i class="fa-solid fa-clock" aria-hidden="true"></i>Start setup
+          </button>
+          <button type="button" [class]="ui.secondary" [disabled]="busy()" (click)="startGame()">Start game, no setup</button>
+          <button type="button" [class]="ui.quiet" (click)="scores()">Skip timing, enter scores</button>
+          <button type="button" [class]="ui.quiet" [disabled]="busy()" (click)="quickSave()">Save play</button>
+          <button type="button" [class]="ui.danger" [disabled]="busy()" (click)="discard()">Discard</button>
+        </div>
+      }
+
+      @case ('timer') {
+        @if (phase() === 'game' && setupTook(); as took) {
+          <p class="mt-4 flex items-center gap-2 rounded-xl bg-green-100 px-3.5 py-2.5 text-[13px] text-green-800 dark:bg-green-500/15 dark:text-green-300">
+            <i class="fa-solid fa-check" aria-hidden="true"></i>Setup took <b>{{ took }}</b>
+          </p>
+        }
+        <div class="mt-4 rounded-[14px] border px-4 py-6 text-center" [class]="ui.card">
+          <p class="text-[13px] font-semibold uppercase tracking-wider" [class]="ui.muted">{{ phase() === 'setup' ? 'Setup' : 'Game' }}</p>
+          <p class="my-1 text-5xl font-extrabold tabular-nums" [class.opacity-50]="paused()" role="timer" [attr.aria-label]="clockLabel()">
+            {{ phase() === 'setup' ? setupClock() : gameClock() }}
+          </p>
+          <p class="text-[13px]" [class]="ui.muted">
+            @if (stale()) { Started yesterday · Finish or discard }
+            @else if (paused()) { Paused }
+            @else { Keeps counting if you lock your phone or close the app }
+          </p>
+        </div>
+        <div class="mt-4 flex gap-2">
+          @if (paused()) {
+            <button type="button" [class]="ui.secondary" class="flex-1" [disabled]="busy()" (click)="resume()">
+              <i class="fa-solid fa-play" aria-hidden="true"></i>Resume
+            </button>
+          } @else {
+            <button type="button" [class]="ui.secondary" class="flex-1" [disabled]="busy() || stale()" (click)="pause()">
+              <i class="fa-solid fa-pause" aria-hidden="true"></i>Pause
+            </button>
+          }
+          @if (phase() === 'setup') {
+            <button type="button" [class]="ui.primary" class="flex-[2]" [disabled]="busy()" (click)="startGame()">Start game</button>
+          } @else {
+            <button type="button" [class]="ui.primary" class="flex-[2]" [disabled]="busy()" (click)="finish()">Finish</button>
+          }
+        </div>
+        <h2 [class]="ui.heading">Photos</h2>
+        <app-photos-editor [playId]="p.id" />
+        <div class="mt-4 flex flex-col gap-2">
+          <button type="button" [class]="ui.quiet" (click)="scores()">Scores so far</button>
+          <button type="button" [class]="ui.danger" [disabled]="busy()" (click)="discard()">Discard</button>
+        </div>
+      }
+
+      @case ('scores') {
+        <h2 [class]="ui.heading">Scores</h2>
+        <app-scores-editor [play]="p" />
+        <div class="mt-5 flex flex-col gap-2">
+          <button type="button" [class]="ui.primary" [disabled]="busy()" (click)="toFinish()">Next</button>
+          @if (phase() !== 'ended') {
+            <button type="button" [class]="ui.quiet" (click)="backFromScores()">{{ phase() === 'not_started' ? 'Back to players' : 'Back to the timer' }}</button>
+          }
+        </div>
+      }
+
+      @case ('finish') {
+        <app-result-editor [play]="p" />
+        <h2 [class]="ui.heading">Your rating of {{ p.gameName }} <span class="normal-case tracking-normal">(optional)</span></h2>
+        @if (p.bggId !== null) {
+          <app-rating-input [value]="rating()" [label]="'Your rating of ' + p.gameName" (changed)="chosenRating.set($event)" />
+        } @else {
+          <p class="text-[13px]" [class]="ui.muted">Match this game to BoardGameGeek to rate it.</p>
+        }
+        <h2 [class]="ui.heading">Photos</h2>
+        <app-photos-editor [playId]="p.id" />
+        <h2 [class]="ui.heading">Times</h2>
+        <app-times-editor [play]="p" />
+        <div class="mt-5 flex flex-col gap-2">
+          <button type="button" [class]="ui.primary" [disabled]="busy()" (click)="save()">Save play</button>
+          <button type="button" [class]="ui.quiet" (click)="scores()">Back to scores</button>
+        </div>
+      }
+
+      @case ('saved') {
+        <div class="pt-8 text-center" role="status">
+          <div class="mx-auto mb-3.5 grid size-[72px] place-items-center rounded-full bg-green-100 text-2xl text-green-600 dark:bg-green-500/15 dark:text-green-400">
+            <i class="fa-solid fa-check" aria-hidden="true"></i>
+          </div>
+          <p class="text-xl font-bold">Play saved</p>
+          <p class="mt-1 wrap-anywhere" [class]="ui.muted">{{ p.gameName }}@if (result(); as r) { · {{ r }} }</p>
+        </div>
+        <div class="mt-6 flex flex-col gap-2">
+          <a routerLink="/play/new" [class]="ui.primary">Log another play</a>
+          <a [routerLink]="['/plays', p.id]" [class]="ui.quiet">See this play</a>
+          <a routerLink="/play" [class]="ui.quiet">Back to Play</a>
+        </div>
+      }
+    }
+
+    @if (error()) {
+      <p [class]="ui.error" role="alert">{{ error() }}</p>
+    }
+  }
+</div>

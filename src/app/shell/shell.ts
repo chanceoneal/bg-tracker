@@ -9,12 +9,14 @@ import { AccountMenuComponent } from './account-menu';
 import { AppUpdate } from './app-update';
 import { BackNavigation } from './back-navigation';
 import { PageTitle } from './page-title';
+import { PlayBarComponent } from './play-bar';
 import { SyncStatusComponent } from './sync-status';
 
 /** Bottom tabs on phones and the side menu on computers; later pieces append theirs. */
 export const TABS: { path: string; label: string; icon: string }[] = [
   { path: '/games', label: 'Games', icon: 'fa-dice' },
   { path: '/collection', label: 'Collection', icon: 'fa-layer-group' },
+  { path: '/play', label: 'Play', icon: 'fa-play' },
 ];
 
 /**
@@ -23,7 +25,7 @@ export const TABS: { path: string; label: string; icon: string }[] = [
  */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, SyncStatusComponent, AccountMenuComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, SyncStatusComponent, AccountMenuComponent, PlayBarComponent],
   templateUrl: './shell.html',
 })
 export class ShellComponent {

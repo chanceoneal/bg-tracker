@@ -47,7 +47,7 @@ describe('SyncEngine triggers', () => {
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
         provideRouter([
-          { path: 'games', component: Blank },
+          { path: 'games', component: Blank }, { path: 'play', component: Blank },
           { path: 'login', component: Blank },
         ]),
       ],

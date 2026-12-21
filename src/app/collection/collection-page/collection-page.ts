@@ -10,6 +10,7 @@ import { CollectionRow, SortKey, View, buildRows, sortRows } from '../collection
 import { CollectionService, ListChange } from '../collection.service';
 import { CollectionEntry, LISTS, ListName } from '../collection.types';
 import { DetailsLoader } from '../details-loader';
+import { LogPlayButtonComponent } from '../../plays/log-play-button';
 
 const UNDO_MS = 8000;
 const SAVE_FAILED = "The change couldn't be saved. Try again.";
@@ -17,7 +18,7 @@ const SAVE_FAILED = "The change couldn't be saved. Try again.";
 /** `/collection?list=<view>`: the user's lists, as a table on computers and rows on phones. */
 @Component({
   selector: 'app-collection-page',
-  imports: [NgTemplateOutlet, RouterLink, BggCreditComponent],
+  imports: [NgTemplateOutlet, RouterLink, BggCreditComponent, LogPlayButtonComponent],
   templateUrl: './collection-page.html',
 })
 export class CollectionPageComponent {

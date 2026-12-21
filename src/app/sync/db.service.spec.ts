@@ -19,7 +19,7 @@ describe('DbService', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }, { path: 'play', component: Blank }])],
     });
     auth = TestBed.inject(AuthService);
     dbs = TestBed.inject(DbService);

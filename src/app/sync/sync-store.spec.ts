@@ -24,7 +24,7 @@ describe('SyncStore', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'games', component: Blank }]),
+        provideRouter([{ path: 'games', component: Blank }, { path: 'play', component: Blank }]),
         { provide: SYNC_SCHEDULER, useValue: { schedule } },
       ],
     });

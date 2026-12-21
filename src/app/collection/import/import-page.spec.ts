@@ -44,7 +44,7 @@ describe('ImportPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
-          { path: 'games', component: Blank },
+          { path: 'games', component: Blank }, { path: 'play', component: Blank },
           { path: 'login', component: Blank },
           { path: 'collection', component: Blank },
           { path: 'collection/import', component: ImportPageComponent },

@@ -72,7 +72,7 @@ export class AuthService {
         this.authenticated.set(true);
         this.sessionExpired.set(false);
         this.submitting.set(false);
-        this.router.navigate(['/games']);
+        this.router.navigate(['/play']);
       },
       error: err => {
         this.authError.set(err.error?.error || err.error?.message || 'Something went wrong, try again');

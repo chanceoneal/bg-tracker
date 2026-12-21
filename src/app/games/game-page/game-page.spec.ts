@@ -67,7 +67,7 @@ describe('GamePageComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
-          { path: 'games', component: Blank },
+          { path: 'games', component: Blank }, { path: 'play', component: Blank },
           { path: 'games/:bggId', component: GamePageComponent },
         ]),
         { provide: NetworkService, useValue: { online } },

@@ -1,14 +1,15 @@
 import { Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../services/auth.service';
 import { LogoutService } from '../sync/logout.service';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 import { PANEL_CLASS, Popover } from './popover';
 
-/** The avatar (with the name beside it in the side menu) and its menu: who, theme, log out. */
+/** The avatar (with the name beside it in the side menu) and its menu: who, guests, theme, log out. */
 @Component({
   selector: 'app-account-menu',
-  imports: [ThemeToggleComponent],
+  imports: [RouterLink, ThemeToggleComponent],
   hostDirectives: [Popover],
   host: { class: 'block nav:relative' },
   template: `
@@ -36,6 +37,12 @@ import { PANEL_CLASS, Popover } from './popover';
             <small class="block wrap-anywhere text-gray-500 dark:text-gray-400">{{ auth.user()?.email }}</small>
           }
         </div>
+        <a
+          routerLink="/guests"
+          (click)="popover.close()"
+          class="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 hover:bg-gray-50 dark:hover:bg-gray-700/50">
+          <i class="fa-solid fa-user-group w-4 text-center" aria-hidden="true"></i>Guests
+        </a>
         <app-theme-toggle variant="menu" (click)="popover.close()" />
         <button
           type="button"

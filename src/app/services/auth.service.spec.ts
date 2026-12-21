@@ -17,7 +17,7 @@ describe('AuthService', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }, { path: 'login', component: Blank }])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'play', component: Blank }, { path: 'login', component: Blank }])],
     });
     service = TestBed.inject(AuthService);
     httpTesting = TestBed.inject(HttpTestingController);
@@ -43,7 +43,7 @@ describe('AuthService', () => {
     await TestBed.inject(ApplicationRef).whenStable();
     expect(localStorage.getItem('token')).toBe('t2');
     expect(service.authenticated()).toBe(true);
-    expect(router.url).toBe('/games');
+    expect(router.url).toBe('/play');
   });
 
   it('shows the server error when registering fails', () => {
@@ -104,7 +104,7 @@ describe('AuthService', () => {
     expect(service.sessionExpired()).toBe(true);
   });
 
-  it('logging in clears sessionExpired, stores username and goes to /games', async () => {
+  it('logging in clears sessionExpired, stores username and goes to /play', async () => {
     const router = TestBed.inject(Router);
     service.markSessionExpired();
     service.login({ email: 'a@b.co', password: 'hunter22' });
@@ -115,7 +115,7 @@ describe('AuthService', () => {
     expect(service.sessionExpired()).toBe(false);
     expect(service.user()?.username).toBe('ann');
     expect(JSON.parse(localStorage.getItem('user')!).username).toBe('ann');
-    expect(router.url).toBe('/games');
+    expect(router.url).toBe('/play');
   });
 
   it('logout clears token, user and session state and goes to /login', async () => {
