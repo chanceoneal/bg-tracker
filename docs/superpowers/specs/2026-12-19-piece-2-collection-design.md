@@ -183,6 +183,18 @@ BGG's documentation could not be read directly while writing this; what is above
 3. The wishlist priority values, and what BGG answers for an unknown username.
 4. That reading the largest collection in the group fits the Worker's CPU limit once deployed. If it doesn't, the server passes BGG's response through and the device reads it; the review screen stays the same.
 
+### Confirmed on 2026-12-20
+
+Fetched with `server/scripts/fetch-collection.mjs` from a real collection of about 100 base games and a few expansions. The answers were kept outside the repo.
+
+1. **The two requests separate expansions.** With `excludesubtype=boardgameexpansion` every item had `subtype="boardgame"`; with `subtype=boardgameexpansion` every item had `subtype="boardgameexpansion"`, and none was in both. The mislabelling the workaround avoids wasn't seen, because no plain request was made.
+2. **Every item has one `<status>`** with `own`, `prevowned`, `fortrade`, `want`, `wanttoplay`, `wanttobuy`, `wishlist` and `preordered`, each `"0"` or `"1"`, when no status filter is sent. One item had all of them `"0"`; the mapping leaves it out.
+3. **`brief=1` keeps `<name>` and `<status>`** and drops pictures, year and plays, so the answer is less than half the size. The preview uses it.
+4. **Item shape:** `<item objecttype="thing" objectid="…" subtype="…" collid="…">`, with the name as the text of `<name sortindex="…">`, not a `value` attribute. Each copy is its own item with its own `collid`.
+5. **Wishlist priority** is the `wishlistpriority` attribute on `<status>`, present only when `wishlist="1"`. Values 1 and 3 were seen. 5 wasn't, so its meaning ("Don't buy this") comes from BGG's site, where 1 to 5 run from "Must have" to "Don't buy this".
+6. **Unknown username:** status 200 with `<errors><error><message>Invalid username specified</message></error></errors>`, which has no `<items>` root.
+7. **No 202 was seen.** This collection was already prepared. The 202 handling stays as specified.
+
 ## Left to the builder
 
 - File and service names, the Undo message's look and timing, and icons from FontAwesome.
