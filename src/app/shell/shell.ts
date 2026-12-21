@@ -6,6 +6,7 @@ import { filter, map } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { SyncEngine } from '../sync/sync-engine';
 import { AccountMenuComponent } from './account-menu';
+import { AppUpdate } from './app-update';
 import { BackNavigation } from './back-navigation';
 import { PageTitle } from './page-title';
 import { SyncStatusComponent } from './sync-status';
@@ -29,6 +30,7 @@ export class ShellComponent {
   private readonly router = inject(Router);
   protected readonly engine = inject(SyncEngine);
   protected readonly auth = inject(AuthService);
+  protected readonly update = inject(AppUpdate);
   protected readonly tabs = TABS;
 
   protected readonly title = inject(PageTitle).title;

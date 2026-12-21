@@ -83,6 +83,7 @@ export class Example {
 - Log out through `LogoutService`, which warns about unsent changes, deletes the device database and always ends logged out; the login page says so if the database couldn't be deleted. `AuthService.logout()` alone does neither.
 - `authenticated` stays true with an expired token, so the app opens offline; check `sessionExpired` for a usable login.
 - `ngsw-config.json` prefetches the app, every lazy chunk and the icon font, and caches `/img/bgg/`. It doesn't cache `/api`.
+- After a deploy, a device keeps running its cached version until every tab closes. `AppUpdate` (`shell/app-update.ts`) checks for a new version whenever the app comes back to the screen, and the shell offers a reload once one is downloaded.
 
 ### Theming
 

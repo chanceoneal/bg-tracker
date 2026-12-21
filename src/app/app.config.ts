@@ -5,6 +5,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 
 import { DetailsLoader } from './collection/details-loader';
 import { authInterceptor } from './services/auth.interceptor';
+import { AppUpdate } from './shell/app-update';
 import { PageTitle } from './shell/page-title';
 import { SyncEngine } from './sync/sync-engine';
 import { SYNC_SCHEDULER } from './sync/sync-store';
@@ -20,6 +21,7 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => {
       inject(SyncEngine).start();
       inject(DetailsLoader).start();
+      inject(AppUpdate).start();
     }),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),

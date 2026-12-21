@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService, User } from '../services/auth.service';
 import { LogoutService } from '../sync/logout.service';
 import { SyncEngine, SyncState } from '../sync/sync-engine';
+import { AppUpdate } from './app-update';
 import { PageTitle } from './page-title';
 import { ShellComponent } from './shell';
 
@@ -28,6 +29,8 @@ describe('ShellComponent', () => {
   const pending = signal(0);
   const state = signal<SyncState>('synced');
   const logout = vi.fn();
+  const updateReady = signal(false);
+  const reload = vi.fn();
 
   beforeEach(() => {
     localStorage.clear();
@@ -37,6 +40,8 @@ describe('ShellComponent', () => {
     pending.set(0);
     state.set('synced');
     logout.mockReset().mockResolvedValue(true);
+    updateReady.set(false);
+    reload.mockReset();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -53,6 +58,7 @@ describe('ShellComponent', () => {
         { provide: TitleStrategy, useExisting: PageTitle },
         { provide: AuthService, useValue: { user, sessionExpired } },
         { provide: LogoutService, useValue: { logout } },
+        { provide: AppUpdate, useValue: { ready: updateReady, reload } },
         {
           provide: SyncEngine,
           useValue: { state, pending, lastSyncAt: signal(null), lastError: signal(null), rejections: signal([]), dismissRejections: vi.fn() },
@@ -91,6 +97,17 @@ describe('ShellComponent', () => {
     ]);
     expect(el.querySelector('main router-outlet')).not.toBeNull();
     expect(el.querySelector('main')!.textContent).toContain('page content');
+  });
+
+  it('offers a reload once a new version is ready', async () => {
+    const { el, settle } = await render();
+    const prompt = () => [...el.querySelectorAll<HTMLButtonElement>('header button')].find(b => b.textContent!.includes('new version'));
+    expect(prompt()).toBeUndefined();
+    updateReady.set(true);
+    await settle();
+    expect(prompt()!.textContent!.replace(/\s+/g, ' ').trim()).toBe('A new version of BgTracker is ready. Reload');
+    prompt()!.click();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('titles the header after the current route', async () => {
