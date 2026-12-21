@@ -37,9 +37,14 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 - A device cursor covers all tables, and older app versions skip tables they don't know while it advances, so adding a table also needs a cursor reset on the device (`src/CLAUDE.md`).
 - Push accepts at most 100 mutations, pull returns at most 500 records. `sync_mutations` makes pushes exactly-once.
 
+## Plays and photos
+
+- Plays, guests, ratings and photo records are synced tables (`src/plays/schemas.ts` holds their rules). A play's players and pauses are JSON fields. Ratings have one record per user and game, with an ID the device derives.
+- `PUT /api/photos/:id` stores a play photo's JPEG (at most 3 MB) in R2 (`PHOTOS`, bucket `bg-tracker-photos`) under `photos/<userId>/<id>.jpg`. Its `play_photos` record must already have synced: 404 without it, 410 once it is deleted. The upload sets the record's server field `uploaded` with a new sequence number, so other devices learn it arrived. `GET /api/photos/:id` serves it to its owner only, `private` and `nosniff`. `PHOTOS_LIMITER` allows 60 photo requests a minute per user.
+
 ## Cron
 
-`src/cron.ts` runs daily (`triggers.crons` in `wrangler.jsonc`). It refreshes up to 100 games last fetched over 30 days ago (oldest first), then deletes `sync_mutations` older than 30 days. A BGG failure is logged and the cleanup still runs.
+`src/cron.ts` runs daily (`triggers.crons` in `wrangler.jsonc`). It refreshes up to 100 games last fetched over 30 days ago (oldest first), deletes the R2 images of up to 20 photos deleted over 30 days ago (setting `uploaded = 0` without a new sequence number), then deletes `sync_mutations` older than 30 days. A BGG or R2 failure is logged and the rest still runs.
 
 Free-plan limits per invocation: 50 outbound requests and 50 D1 queries (a `db.batch` counts as one). Keep new queries and fetches well inside both. The cron uses 5 BGG calls and a handful of D1 calls.
 
