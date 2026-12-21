@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { GAME_KINDS, LIST_NAMES } from '../collection/types.js';
+import { guestSchema, playPhotoSchema, playSchema, ratingSchema } from '../plays/schemas.js';
 
 /** A table whose records sync between devices and the server. Later pieces register more. */
 export type SyncedTable = {
@@ -55,6 +56,53 @@ const collectionEntries: SyncedTable = {
   visibility: { sql: 'user_id = ?', params: (userId) => [userId] },
 };
 
+const ownerOnly = {
+  canWrite: (userId: string, existing: { user_id: string } | null) => !existing || existing.user_id === userId,
+  visibility: { sql: 'user_id = ?', params: (userId: string) => [userId] },
+};
+
+/** Players, scores and pauses live inside the play, as JSON. */
+const plays: SyncedTable = {
+  name: 'plays',
+  fields: {
+    status: 'status',
+    bggId: 'bgg_id',
+    placeholderId: 'placeholder_id',
+    gameName: 'game_name',
+    playedOn: 'played_on',
+    setupStartedAt: 'setup_started_at',
+    gameStartedAt: 'game_started_at',
+    endedAt: 'ended_at',
+    pauses: 'pauses',
+    scoring: 'scoring',
+    coopResult: 'coop_result',
+    players: 'players',
+    notes: 'notes',
+  },
+  json: ['pauses', 'players'],
+  schema: playSchema,
+  ...ownerOnly,
+};
+
+const guests: SyncedTable = { name: 'guests', fields: { name: 'name', linkedUserId: 'linked_user_id' }, schema: guestSchema, ...ownerOnly };
+
+/** One per user and game: devices derive the ID, so the latest rating replaces the earlier one. */
+const ratings: SyncedTable = {
+  name: 'ratings',
+  fields: { bggId: 'bgg_id', rating: 'rating', ratedAt: 'rated_at' },
+  schema: ratingSchema,
+  ...ownerOnly,
+};
+
+/** The image itself goes to R2 through /api/photos; `uploaded` says it has arrived. */
+const playPhotos: SyncedTable = {
+  name: 'play_photos',
+  fields: { playId: 'play_id', width: 'width', height: 'height', bytes: 'bytes', takenAt: 'taken_at' },
+  serverFields: { uploaded: 'uploaded' },
+  schema: playPhotoSchema,
+  ...ownerOnly,
+};
+
 export const SYNCED_TABLES: Record<string, SyncedTable> = Object.fromEntries(
-  [placeholderGames, collectionEntries].map((table) => [table.name, table]),
+  [placeholderGames, collectionEntries, plays, guests, ratings, playPhotos].map((table) => [table.name, table]),
 );
