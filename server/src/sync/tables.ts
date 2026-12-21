@@ -7,6 +7,10 @@ export type SyncedTable = {
   name: string;
   /** API field (camelCase) to column (snake_case), for the fields a device may write. */
   fields: Record<string, string>;
+  /** Fields stored as JSON text: stringified on push, parsed on pull. The schema checks the parsed value. */
+  json?: string[];
+  /** API field to column, for fields only the server sets: returned on pull, never written by a push. */
+  serverFields?: Record<string, string>;
   /** What a device may write. Keys outside the schema are dropped. */
   schema: v.GenericSchema;
   /** Whether `userId` may write over `existing` (null when the record is new). */

@@ -31,6 +31,7 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 ## Sync
 
 - `/api/sync/push` and `/pull` work on tables registered in `src/sync/tables.ts`. To sync a new table, add its migration (with `user_id`, `updated_seq`, `deleted`) and append a `SyncedTable` (name, writable fields, schema, `canWrite`, `visibility`) to `SYNCED_TABLES`. No route changes.
+- `json: [field]` stores a field as JSON text: stringified on push, parsed on pull, and validated in its parsed shape. `serverFields` lists columns only the server sets: pull returns them, a push never writes them, and a new row gets the column's default.
 - The upsert only updates a row of the same `user_id`. A table several people may write needs its own rule there, not just in `canWrite`.
 - Widening `visibility` doesn't send records that already exist: their `updated_seq` is below the device's cursor. Nothing removes records from a device when they stop being visible either. A piece that widens visibility needs a cursor reset or a cursor per scope, and a way to remove what is no longer shared.
 - A device cursor covers all tables, and older app versions skip tables they don't know while it advances, so adding a table also needs a cursor reset on the device (`src/CLAUDE.md`).

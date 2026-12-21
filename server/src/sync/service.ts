@@ -63,7 +63,11 @@ export function upsertStatement(
 ): D1PreparedStatement {
   const entries = Object.entries(table.fields);
   const columns = entries.map(([, column]) => column);
-  const values = entries.map(([field]) => record[field] ?? null);
+  const json = new Set(table.json ?? []);
+  const values = entries.map(([field]) => {
+    const value = record[field] ?? null;
+    return json.has(field) && value !== null ? JSON.stringify(value) : value;
+  });
   return db
     .prepare(
       `INSERT INTO ${table.name} (id, user_id, ${columns.join(', ')}, updated_seq, deleted, created_at, updated_at) ` +
@@ -177,7 +181,7 @@ export async function pull(
 ): Promise<{ changes: Record<string, SyncRecord[]>; cursor: number; hasMore: boolean }> {
   const tables = Object.values(SYNCED_TABLES);
   const statements = tables.map((table) => {
-    const fields = Object.entries(table.fields);
+    const fields = [...Object.entries(table.fields), ...Object.entries(table.serverFields ?? {})];
     const columns = ['id', 'user_id', 'updated_seq', 'deleted', 'created_at', 'updated_at', ...fields.map(([, column]) => column)];
     return db
       .prepare(
@@ -199,7 +203,11 @@ export async function pull(
         createdAt: row['created_at'] as string,
         updatedAt: row['updated_at'] as string,
       };
-      for (const [field, column] of Object.entries(table.fields)) record[field] = row[column];
+      const json = new Set(table.json ?? []);
+      for (const [field, column] of [...Object.entries(table.fields), ...Object.entries(table.serverFields ?? {})]) {
+        const value = row[column];
+        record[field] = json.has(field) && typeof value === 'string' ? JSON.parse(value) : value;
+      }
       all.push({ table: table.name, record });
     }
   });
