@@ -27,4 +27,28 @@ describe('AppDb', () => {
     expect(await db.collection_entries.count()).toBe(0);
     db.close();
   });
+
+  it('upgrading from version 2 keeps lists and pulls everything again', async () => {
+    const old = new Dexie('bg-tracker-old');
+    old.version(2).stores({
+      games: 'bggId, name',
+      recentGames: 'bggId, viewedAt',
+      placeholder_games: 'id, updatedAt',
+      collection_entries: 'id, bggId, list',
+      outbox: '++localSeq, [table+recordId]',
+      meta: 'key',
+    });
+    await old.table('collection_entries').add({ id: 'e1', bggId: 1, list: 'owned', name: 'X', kind: 'base', updatedAt: 'x' });
+    await old.table('placeholder_games').add({ id: 'p1', name: 'Mine', matchedBggId: null, updatedAt: 'x' });
+    await old.table('meta').put({ key: 'cursor', value: 40 });
+    old.close();
+
+    const db = new AppDb('old');
+    expect(await db.meta.get('cursor')).toBeUndefined();
+    expect(await db.collection_entries.count()).toBe(1);
+    expect(await db.placeholder_games.count()).toBe(1);
+    expect(await db.plays.count()).toBe(0);
+    expect(await db.photoUploads.count()).toBe(0);
+    db.close();
+  });
 });

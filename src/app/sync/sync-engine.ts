@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError, firstValueFrom, timeout } from 'rxjs';
 
 import { AuthService } from '../services/auth.service';
-import { AppDb, DEVICE_FIELDS, OutboxEntry, Rejection, SyncedTableName } from './app-db';
+import { AppDb, DEVICE_FIELDS, OutboxEntry, Rejection, SERVER_FIELDS, SyncedTableName } from './app-db';
 import { DbService } from './db.service';
 import { liveSignal } from './live-signal';
 import { NetworkService } from './network.service';
@@ -346,7 +346,7 @@ async function hasPendingChange(db: AppDb, table: SyncedTableName, recordId: str
 /** Keeps the fields the device stores; drops server bookkeeping (userId, updatedSeq, deleted). */
 function toLocal(table: SyncedTableName, record: SyncRecord): Record<string, unknown> {
   const local: Record<string, unknown> = {};
-  for (const field of [...DEVICE_FIELDS[table], 'createdAt', 'updatedAt']) local[field] = record[field];
+  for (const field of [...DEVICE_FIELDS[table], ...(SERVER_FIELDS[table] ?? []), 'createdAt', 'updatedAt']) local[field] = record[field];
   return local;
 }
 
@@ -362,8 +362,8 @@ function readRejections(value: unknown): Rejection[] {
 
 /** What the user calls the changed record; null when neither the change nor the record has a name. */
 async function changeName(db: AppDb, entry: OutboxEntry): Promise<string | null> {
-  const local = (await db.table(entry.table).get(entry.recordId)) as { name?: unknown } | undefined;
-  for (const name of [entry.record['name'], local?.name]) {
+  const local = (await db.table(entry.table).get(entry.recordId)) as { name?: unknown; gameName?: unknown } | undefined;
+  for (const name of [entry.record['name'], entry.record['gameName'], local?.name, local?.gameName]) {
     if (typeof name === 'string' && name.trim()) return name;
   }
   return null;

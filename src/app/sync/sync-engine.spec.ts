@@ -401,6 +401,23 @@ describe('SyncEngine', () => {
     });
   });
 
+  it("keeps a photo record's server fields from a pull and never sends them", async () => {
+    const run = engine.runNow();
+    const record = {
+      id: 'f1', playId: 'p1', width: 2000, height: 1500, bytes: 4, takenAt: 't', uploaded: 1,
+      userId: 'A', updatedSeq: 3, deleted: false, createdAt: 'c', updatedAt: 'u',
+    };
+    (await nextRequest(PULL)).flush({ changes: { play_photos: [record] }, cursor: 3, hasMore: false });
+    await run;
+
+    const db = dbs.current();
+    expect(await db.play_photos.get('f1')).toEqual({
+      id: 'f1', playId: 'p1', width: 2000, height: 1500, bytes: 4, takenAt: 't', uploaded: 1, createdAt: 'c', updatedAt: 'u',
+    });
+    await store.upsert('play_photos', { ...(await db.play_photos.get('f1'))!, width: 1000 });
+    expect((await db.outbox.toArray())[0].record).toEqual({ id: 'f1', playId: 'p1', width: 1000, height: 1500, bytes: 4, takenAt: 't' });
+  });
+
   it('removes a local record when a tombstone arrives', async () => {
     const db = dbs.current();
     await db.placeholder_games.put({ id: 'p1', name: 'Old', matchedBggId: null, updatedAt: 'u' });
