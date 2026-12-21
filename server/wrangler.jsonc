@@ -22,7 +22,8 @@
   ],
   "ratelimits": [
     { "name": "AUTH_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
-    { "name": "GAMES_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }
+    { "name": "GAMES_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
+    { "name": "COLLECTION_LIMITER", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } }
   ],
   "vars": { "ENVIRONMENT": "production", "JWT_EXPIRES_IN": "7d" },
   "triggers": { "crons": ["17 4 * * *"] },

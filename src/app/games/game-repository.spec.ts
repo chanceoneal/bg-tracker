@@ -421,4 +421,22 @@ describe('GameRepository', () => {
       await settle(() => expect(seen()).toHaveLength(1));
     });
   });
+
+  it('loads several games in one request, saves them and returns the IDs received', async () => {
+    const loading = repo.load([1, 2]);
+    const request = http.expectOne('/api/games/load');
+    expect(request.request.body).toEqual({ ids: [1, 2] });
+    request.flush({ games: [makeGame(1, 'One')] });
+    expect(await loading).toEqual([1]);
+    const copy = await dbs.current().games.get(1);
+    expect(copy?.name).toBe('One');
+    expect(Date.now() - copy!.cachedAt).toBeLessThan(5000);
+  });
+
+  it('fails to load when the games cannot be saved', async () => {
+    const loading = repo.load([1]);
+    dbs.current().close();
+    http.expectOne('/api/games/load').flush({ games: [makeGame(1, 'One')] });
+    await expect(loading).rejects.toThrow("The games couldn't be saved");
+  });
 });

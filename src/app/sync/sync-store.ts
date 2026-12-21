@@ -9,6 +9,10 @@ export const SYNC_SCHEDULER = new InjectionToken<{ schedule(delayMs: number): vo
   factory: () => ({ schedule: () => {} }),
 });
 
+export type Change =
+  | { op: 'upsert'; table: SyncedTableName; record: { id: string } & Record<string, unknown> }
+  | { op: 'remove'; table: SyncedTableName; id: string };
+
 const WRITE_SYNC_DELAY_MS = 2000;
 
 /** Every feature saves user data through here: the local record and its outbox entry, atomically. */
@@ -20,44 +24,34 @@ export class SyncStore {
   /** Number of changes waiting in the outbox. */
   readonly pending = liveSignal(db => db.outbox.count(), 0);
 
-  async upsert<T extends { id: string }>(table: SyncedTableName, record: T): Promise<void> {
+  upsert<T extends { id: string }>(table: SyncedTableName, record: T): Promise<void> {
+    return this.apply([{ op: 'upsert', table, record }]);
+  }
+
+  remove(table: SyncedTableName, id: string): Promise<void> {
+    return this.apply([{ op: 'remove', table, id }]);
+  }
+
+  /** Saves several changes in order: all of them, or none. */
+  async apply(changes: Change[]): Promise<void> {
+    if (changes.length === 0) return;
     const db = this.dbs.current();
-    const stamped = { ...record, updatedAt: new Date().toISOString() };
-    const wire: Record<string, unknown> = {};
-    for (const field of DEVICE_FIELDS[table]) {
-      // JSON drops undefined, and the server refuses a record with a field missing.
-      wire[field] = (stamped as Record<string, unknown>)[field] ?? null;
-    }
-    const entry: OutboxEntry = {
-      mutationId: crypto.randomUUID(),
-      table,
-      op: 'upsert',
-      recordId: record.id,
-      record: wire as OutboxEntry['record'],
-      attempts: 0,
-    };
-    await db.transaction('rw', db.table(table), db.outbox, async () => {
-      await db.table(table).put(stamped);
-      await db.outbox.add(entry);
+    const updatedAt = new Date().toISOString();
+    const tables = [...new Set(changes.map(change => change.table))].map(name => db.table(name));
+    await db.transaction('rw', [...tables, db.outbox], async () => {
+      for (const change of changes) {
+        if (change.op === 'upsert') await db.table(change.table).put({ ...change.record, updatedAt });
+        else await db.table(change.table).delete(change.id);
+      }
+      await db.outbox.bulkAdd(changes.map(toOutbox));
     });
     this.scheduleSync();
   }
 
-  async remove(table: SyncedTableName, id: string): Promise<void> {
-    const db = this.dbs.current();
-    const entry: OutboxEntry = {
-      mutationId: crypto.randomUUID(),
-      table,
-      op: 'delete',
-      recordId: id,
-      record: { id },
-      attempts: 0,
-    };
-    await db.transaction('rw', db.table(table), db.outbox, async () => {
-      await db.table(table).delete(id);
-      await db.outbox.add(entry);
-    });
-    this.scheduleSync();
+  /** IDs of the records of `table` whose removal hasn't reached the server yet. */
+  async pendingDeletes(table: SyncedTableName): Promise<Set<string>> {
+    const outbox = await this.dbs.current().outbox.toArray();
+    return new Set(outbox.filter(entry => entry.table === table && entry.op === 'delete').map(entry => entry.recordId));
   }
 
   pendingCount(): Promise<number> {
@@ -68,4 +62,21 @@ export class SyncStore {
   private scheduleSync(): void {
     this.injector.get(SYNC_SCHEDULER).schedule(WRITE_SYNC_DELAY_MS);
   }
+}
+
+function toOutbox(change: Change): OutboxEntry {
+  const recordId = change.op === 'upsert' ? change.record.id : change.id;
+  const record: OutboxEntry['record'] = { id: recordId };
+  if (change.op === 'upsert') {
+    // JSON drops undefined, and the server refuses a record with a field missing.
+    for (const field of DEVICE_FIELDS[change.table]) record[field] = change.record[field] ?? null;
+  }
+  return {
+    mutationId: crypto.randomUUID(),
+    table: change.table,
+    op: change.op === 'upsert' ? 'upsert' : 'delete',
+    recordId,
+    record,
+    attempts: 0,
+  };
 }

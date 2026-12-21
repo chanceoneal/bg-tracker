@@ -99,12 +99,12 @@ Added after the map was first agreed, when the owner chose to run everything on 
 **What it gives the user:** manage their games, mostly on a computer.
 
 - Three lists: **Owned**, **Wishlist** (games to buy) and **Want to Play** (games to get to the table, owned or not). A game can be on more than one.
-- A one-time **import of a BGG collection** by username. *(proposed)*
-- Friends can see each other's lists (decision 5).
+- An **import of a BGG collection** by username, reviewed before anything is added. It can be run again and only adds what is missing.
+- Friends can see each other's lists (decision 5) from piece 4 on, once the app has friends.
 
 **Offline:** view, and add or remove games already stored on the device. Changes sync later.
 
-**Left to its design:** whether the import can be re-run to pick up new games; how lists are laid out on phone and computer; whether expansions are handled separately.
+**Design:** [2026-12-19-piece-2-collection-design.md](2026-12-19-piece-2-collection-design.md).
 
 ### 3. Logging plays
 

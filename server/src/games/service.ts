@@ -26,6 +26,23 @@ export class GamesService {
     return fresh;
   }
 
+  /** The games in the order asked. Missing and old ones are fetched from BGG first; those it doesn't know are left out. */
+  async loadGames(bggIds: number[]): Promise<Game[]> {
+    const ids = [...new Set(bggIds)];
+    const threshold = this.now().getTime() - MAX_AGE_MS;
+    let stored = new Map((await getGames(this.db, ids)).map((g) => [g.bggId, g]));
+    const missing = ids.filter((id) => {
+      const game = stored.get(id);
+      return !game || Date.parse(game.fetchedAt) <= threshold;
+    });
+    if (missing.length > 0) {
+      await upsertGames(this.db, await this.bgg.things(missing), this.now().toISOString());
+      // All of them, because the new games can bring links to the others.
+      stored = new Map((await getGames(this.db, ids)).map((g) => [g.bggId, g]));
+    }
+    return ids.flatMap((id) => stored.get(id) ?? []);
+  }
+
   /** Searches BGG, stores the games found, and returns them split into base games and expansions. */
   async search(query: string): Promise<SearchResult> {
     const q = query.trim().toLowerCase();
@@ -44,16 +61,7 @@ export class GamesService {
     const wanted = [...new Set(ranked.map((i) => i.bggId))].slice(0, MAX_SEARCH_IDS);
     const exactIds = new Set(found.filter((i) => exact(i.name)).map((i) => i.bggId));
 
-    const have = new Map((await getGames(this.db, wanted)).map((g) => [g.bggId, g]));
-    const threshold = this.now().getTime() - MAX_AGE_MS;
-    const missing = wanted.filter((id) => {
-      const g = have.get(id);
-      return !g || Date.parse(g.fetchedAt) <= threshold;
-    });
-    if (missing.length > 0) await upsertGames(this.db, await this.bgg.things(missing), this.now().toISOString());
-
-    const byId = new Map((await getGames(this.db, wanted)).map((g) => [g.bggId, g]));
-    const games = wanted.flatMap((id) => byId.get(id) ?? []);
+    const games = await this.loadGames(wanted);
     const order = (a: Game, b: Game) =>
       Number(exactIds.has(b.bggId)) - Number(exactIds.has(a.bggId)) ||
       (b.bggRatingsCount ?? -1) - (a.bggRatingsCount ?? -1);

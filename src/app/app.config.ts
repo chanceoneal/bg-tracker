@@ -3,7 +3,9 @@ import { TitleStrategy, provideRouter, withInMemoryScrolling } from '@angular/ro
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideServiceWorker } from '@angular/service-worker';
 
+import { DetailsLoader } from './collection/details-loader';
 import { authInterceptor } from './services/auth.interceptor';
+import { AppUpdate } from './shell/app-update';
 import { PageTitle } from './shell/page-title';
 import { SyncEngine } from './sync/sync-engine';
 import { SYNC_SCHEDULER } from './sync/sync-store';
@@ -16,7 +18,11 @@ export const appConfig: ApplicationConfig = {
     { provide: TitleStrategy, useExisting: PageTitle },
     provideHttpClient(withInterceptors([authInterceptor])),
     { provide: SYNC_SCHEDULER, useExisting: SyncEngine },
-    provideAppInitializer(() => inject(SyncEngine).start()),
+    provideAppInitializer(() => {
+      inject(SyncEngine).start();
+      inject(DetailsLoader).start();
+      inject(AppUpdate).start();
+    }),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:30000',

@@ -5,6 +5,7 @@ type Route = string | Response | (() => Response);
 export type BggRoutes = {
   search?: Route;
   thing?: (ids: number[]) => string | Response;
+  collection?: (params: URLSearchParams) => string | Response;
 };
 
 function toResponse(value: string | Response): Response {
@@ -23,6 +24,9 @@ export function mockBgg(routes: BggRoutes): MockInstance {
     if (url.hostname === 'boardgamegeek.com' && url.pathname === '/xmlapi2/thing' && routes.thing) {
       const ids = (url.searchParams.get('id') ?? '').split(',').filter(Boolean).map(Number);
       return toResponse(routes.thing(ids));
+    }
+    if (url.hostname === 'boardgamegeek.com' && url.pathname === '/xmlapi2/collection' && routes.collection) {
+      return toResponse(routes.collection(url.searchParams));
     }
     return realFetch(input, init);
   });

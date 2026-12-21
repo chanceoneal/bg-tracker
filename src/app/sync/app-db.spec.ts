@@ -1,0 +1,30 @@
+import Dexie from 'dexie';
+
+import { AppDb } from './app-db';
+
+describe('AppDb', () => {
+  afterEach(() => Dexie.delete('bg-tracker-old'));
+
+  it('upgrading keeps data and pulls everything again', async () => {
+    const old = new Dexie('bg-tracker-old');
+    old.version(1).stores({
+      games: 'bggId, name',
+      recentGames: 'bggId, viewedAt',
+      placeholder_games: 'id, updatedAt',
+      outbox: '++localSeq, [table+recordId]',
+      meta: 'key',
+    });
+    await old.table('placeholder_games').add({ id: 'p1', name: 'Mine', matchedBggId: null, updatedAt: 'x' });
+    await old.table('outbox').add({ mutationId: 'm', table: 'placeholder_games', op: 'delete', recordId: 'p2' });
+    await old.table('meta').bulkAdd([{ key: 'cursor', value: 40 }, { key: 'lastSyncAt', value: 'then' }]);
+    old.close();
+
+    const db = new AppDb('old');
+    expect(await db.meta.get('cursor')).toBeUndefined();
+    expect((await db.meta.get('lastSyncAt'))?.value).toBe('then');
+    expect((await db.placeholder_games.get('p1'))?.name).toBe('Mine');
+    expect(await db.outbox.count()).toBe(1);
+    expect(await db.collection_entries.count()).toBe(0);
+    db.close();
+  });
+});
