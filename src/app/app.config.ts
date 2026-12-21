@@ -4,6 +4,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideServiceWorker } from '@angular/service-worker';
 
 import { DetailsLoader } from './collection/details-loader';
+import { PhotoUploader } from './photos/photo-uploader';
 import { PlaceholderPlays } from './plays/placeholder-plays';
 import { authInterceptor } from './services/auth.interceptor';
 import { AppUpdate } from './shell/app-update';
@@ -23,6 +24,7 @@ export const appConfig: ApplicationConfig = {
       inject(SyncEngine).start();
       inject(DetailsLoader).start();
       inject(PlaceholderPlays).start();
+      inject(PhotoUploader).start();
       inject(AppUpdate).start();
     }),
     provideServiceWorker('ngsw-worker.js', {
