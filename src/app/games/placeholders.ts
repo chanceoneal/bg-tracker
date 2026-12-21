@@ -1,5 +1,6 @@
 import { Injectable, Signal, inject } from '@angular/core';
 
+import { movePlays } from '../plays/placeholder-plays';
 import { DbService } from '../sync/db.service';
 import { liveSignal } from '../sync/live-signal';
 import { SyncStore } from '../sync/sync-store';
@@ -41,10 +42,15 @@ export class Placeholders {
   /** Starts from the local record, so a rename never drops the match and the other way round. */
   private async change(id: string, fields: Partial<PlaceholderGame>): Promise<void> {
     const db = this.dbs.current();
-    const current = await db.placeholder_games.get(id);
-    if (!current) throw new Error(`Placeholder ${id} not found`);
-    // upsert reads the current database synchronously when called, so this check leaves no gap.
-    if (this.dbs.db() !== db) throw new Error('The user changed while saving');
-    await this.store.upsert('placeholder_games', { ...current, ...fields });
+    // Matching moves the placeholder's plays to the game in the same transaction.
+    await db.transaction('rw', [db.placeholder_games, db.plays, db.games, db.outbox], async () => {
+      const current = await db.placeholder_games.get(id);
+      if (!current) throw new Error(`Placeholder ${id} not found`);
+      const next = { ...current, ...fields };
+      const moves = next.matchedBggId && next.matchedBggId !== current.matchedBggId ? await movePlays(db, id, next.matchedBggId) : [];
+      // apply reads the current database synchronously when called, so this check leaves no gap.
+      if (this.dbs.db() !== db) throw new Error('The user changed while saving');
+      await this.store.apply([{ op: 'upsert', table: 'placeholder_games', record: next }, ...moves]);
+    });
   }
 }
