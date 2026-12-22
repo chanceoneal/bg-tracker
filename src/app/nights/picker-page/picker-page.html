@@ -1,0 +1,148 @@
+@if (table.night(); as night) {
+  <app-share-prompt [night]="night" />
+  <div class="nav:grid nav:grid-cols-[260px_1fr] nav:items-start nav:gap-7">
+    <section aria-label="Filters" class="flex flex-col gap-3 nav:sticky nav:top-24">
+      <div class="flex items-center justify-between gap-3">
+        <span class="font-semibold">Players</span>
+        <span class="flex items-center gap-1">
+          <button type="button" [class]="step" aria-label="One player fewer" [disabled]="count() === null || count()! <= 1" (click)="players(-1)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+          <output class="min-w-12 text-center font-bold tabular-nums" aria-label="Players">{{ count() ?? 'Any' }}</output>
+          <button type="button" [class]="step" aria-label="One player more" [disabled]="(count() ?? 0) >= 20" (click)="players(1)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+        </span>
+      </div>
+      <div role="group" aria-label="Time we have">
+        <p class="mb-1.5 text-[13px] font-semibold" [class]="ui.muted">Time we have</p>
+        <div class="flex gap-[3px] rounded-[10px] border border-gray-200 bg-white p-[3px] dark:border-gray-700 dark:bg-gray-800">
+          @for (option of times; track option.value) {
+            <button type="button" [attr.aria-pressed]="filters().minutes === option.value" (click)="set({ minutes: option.value })"
+              class="min-h-11 flex-1 cursor-pointer rounded-[7px] text-[13px]" [class]="filters().minutes === option.value ? 'bg-blue-600 font-semibold text-white' : ui.muted">{{ option.label }}</button>
+          }
+        </div>
+      </div>
+      <div role="group" aria-label="Weight">
+        <p class="mb-1.5 text-[13px] font-semibold" [class]="ui.muted">Weight</p>
+        <div class="flex flex-wrap gap-2">
+          @for (option of weights; track option.value) {
+            <button type="button" [class]="chip(filters().weights.includes(option.value))" [attr.aria-pressed]="filters().weights.includes(option.value)" (click)="weight(option.value)">{{ option.label }}</button>
+          }
+        </div>
+      </div>
+      <div role="group" aria-label="Our rating">
+        <p class="mb-1.5 text-[13px] font-semibold" [class]="ui.muted">Our rating</p>
+        <div class="flex flex-wrap gap-2">
+          @for (option of ratings; track option.value) {
+            <button type="button" [class]="chip(filters().rating === option.value)" [attr.aria-pressed]="filters().rating === option.value" (click)="set({ rating: option.value })">{{ option.label }}</button>
+          }
+        </div>
+      </div>
+      <div>
+        <button type="button" [class]="chip(filters().wanted)" [attr.aria-pressed]="filters().wanted" (click)="set({ wanted: !filters().wanted })">
+          <i class="fa-solid fa-heart text-xs" aria-hidden="true"></i>Only wanted by the group
+        </button>
+      </div>
+    </section>
+
+    <div class="min-w-0">
+      @if (picked(); as picked) {
+        @if (wanted().length > 0) {
+          <h2 [class]="ui.heading">Wanted by the group</h2>
+          <ul class="flex gap-2.5 overflow-x-auto pb-1">
+            @for (game of wanted(); track game.bggId) {
+              <li class="w-40 flex-none">
+                <button type="button" [class]="ui.card" class="flex size-full cursor-pointer flex-col p-3 text-left" [disabled]="busy()" (click)="shown.set(game)">
+                  <app-game-thumb [bggId]="game.bggId" />
+                  <span class="mt-2 font-semibold wrap-anywhere">{{ game.name }}</span>
+                  <span class="text-[13px]" [class]="ui.muted">{{ game.wantedBy }} of {{ night.people.length }} want to play</span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        <h2 [class]="ui.heading" role="status">Matching · {{ picked.matches.length }}</h2>
+        @if (picked.matches.length > 0) {
+          <ul [class]="ui.card">
+            @for (game of picked.matches; track game.bggId) {
+              <li class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
+                <button type="button" class="flex min-h-14 w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left" [disabled]="busy()" (click)="shown.set(game)">
+                  <app-game-thumb [bggId]="game.bggId" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-semibold wrap-anywhere">{{ game.name }}</span>
+                    <span class="block text-[13px] wrap-anywhere" [class]="ui.muted">{{ details(game) }}</span>
+                    @if (labels(game); as text) { <span class="block text-[13px] font-semibold wrap-anywhere text-blue-600 dark:text-blue-400">{{ text }}</span> }
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        } @else {
+          <div class="rounded-[14px] border border-dashed px-4 py-6 text-center text-[13px] border-gray-300 dark:border-gray-700" [class]="ui.muted">
+            @if (table.games()!.length === 0) {
+              <p>There are no games to pick from yet.</p>
+              <a [routerLink]="['/night', night.id]" [class]="ui.quiet">Add games people brought</a>
+            } @else {
+              <p>No games match.</p>
+              @if (blocked(); as block) {
+                <button type="button" [class]="ui.quiet" (click)="clear(block.filter)">{{ clearText[block.filter] }} to see {{ block.games }} {{ block.games === 1 ? 'game' : 'games' }}</button>
+              } @else {
+                <button type="button" [class]="ui.quiet" (click)="clearAll()">Clear all filters</button>
+              }
+            }
+          </div>
+        }
+
+        @if (picked.unsure.length > 0) {
+          <h2 [class]="ui.heading">Can’t tell · {{ picked.unsure.length }}</h2>
+          <ul [class]="ui.card">
+            @for (item of picked.unsure; track item.game.bggId) {
+              <li class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
+                <button type="button" class="flex min-h-14 w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left" [disabled]="busy()" (click)="shown.set(item.game)">
+                  <app-game-thumb [bggId]="item.game.bggId" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-semibold wrap-anywhere">{{ item.game.name }}</span>
+                    <span class="block text-[13px]" [class]="ui.muted">{{ missing(item.missing) }}</span>
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+        <app-bgg-credit class="mt-4" />
+
+        @if (picked.matches.length > 0) {
+          <div class="sticky z-10 mt-4 nav:bottom-4" [class]="plays.inProgress().length ? 'bottom-[calc(8rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))]'">
+            <button type="button" [class]="ui.primary" class="shadow-lg" (click)="roll()"><i class="fa-solid fa-dice" aria-hidden="true"></i>Pick for us</button>
+          </div>
+        }
+      }
+    </div>
+  </div>
+
+  @if (shown(); as game) {
+    <div class="fixed inset-0 z-40 flex items-end justify-center bg-black/50 nav:items-center" (click)="close()" (keydown.escape)="close()">
+      <div #sheet role="dialog" aria-modal="true" aria-labelledby="picked-game" tabindex="-1" (click)="$event.stopPropagation()"
+        class="w-full max-w-[460px] rounded-t-[20px] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-center outline-none dark:bg-gray-800 nav:rounded-[20px]">
+        <p class="text-[13px]" [class]="ui.muted">{{ rolled() ? 'Tonight you’re playing' : 'Play this one?' }}</p>
+        <div class="my-3.5 flex justify-center"><app-game-thumb [bggId]="game.bggId" /></div>
+        <p id="picked-game" class="text-[22px] font-extrabold wrap-anywhere" aria-live="polite">{{ game.name }}</p>
+        <p class="mt-1 text-[13px] wrap-anywhere" [class]="ui.muted">{{ details(game) }}</p>
+        @if (labels(game); as text) { <p class="mt-1 text-[13px] font-semibold wrap-anywhere text-blue-600 dark:text-blue-400">{{ text }}</p> }
+        <div class="mt-5 flex gap-2">
+          @if (rolled()) {
+            <button type="button" [class]="ui.secondary" class="flex-1" [disabled]="busy()" (click)="roll()"><i class="fa-solid fa-dice" aria-hidden="true"></i>Re-roll</button>
+          } @else {
+            <button type="button" [class]="ui.secondary" class="flex-1" (click)="close()">Not this</button>
+          }
+          <button type="button" [class]="ui.primary" class="flex-1" [disabled]="busy()" (click)="play(game)">Play this</button>
+        </div>
+        @if (rolled()) { <button type="button" [class]="ui.quiet" class="mt-1" (click)="close()">Back to the list</button> }
+        @if (error()) { <p [class]="ui.error" role="alert">{{ error() }}</p> }
+      </div>
+    </div>
+  }
+} @else if (table.night() === null) {
+  <p class="rounded-[14px] border border-dashed px-4 py-6 text-center text-[13px] border-gray-300 dark:border-gray-700" [class]="ui.muted">
+    This game night is over, or you’re no longer there.
+  </p>
+  <a routerLink="/play" [class]="ui.quiet" class="mt-2">Back to Play</a>
+}

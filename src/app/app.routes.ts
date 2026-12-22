@@ -69,6 +69,24 @@ export const routes: Routes = [
         data: { back: '/play' },
       },
       {
+        path: 'night/new',
+        loadComponent: () => import('./nights/night-start/night-start').then(m => m.NightStartComponent),
+        title: 'Start a game night',
+        data: { back: '/play' },
+      },
+      {
+        path: 'night/:id',
+        loadComponent: () => import('./nights/night-page/night-page').then(m => m.NightPageComponent),
+        title: 'Game night',
+        data: { back: '/play' },
+      },
+      {
+        path: 'night/:id/pick',
+        loadComponent: () => import('./nights/picker-page/picker-page').then(m => m.PickerPageComponent),
+        title: 'What should we play?',
+        data: { back: '/play' },
+      },
+      {
         path: 'plays/:id',
         loadComponent: () => import('./plays/play-page/play-page').then(m => m.PlayPageComponent),
         title: 'Play',
@@ -84,6 +102,12 @@ export const routes: Routes = [
         path: 'friends',
         loadComponent: () => import('./friends/friends-page/friends-page').then(m => m.FriendsPageComponent),
         title: 'Friends',
+      },
+      {
+        path: 'friends/want-to-play',
+        loadComponent: () => import('./friends/want-to-play-page/want-to-play-page').then(m => m.WantToPlayPageComponent),
+        title: 'Want to Play together',
+        data: { back: '/friends' },
       },
       {
         path: 'friends/:id',

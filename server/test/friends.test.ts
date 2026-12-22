@@ -1,50 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { api, auth, jsonPost, registerUser } from './helpers.js';
+import { api, auth, registerUser } from './helpers.js';
+import { type Person, type Rec, befriend, friends, links, me, play, player, post, pull, pushAll, shared } from './people.js';
 
-type Person = Awaited<ReturnType<typeof registerUser>>;
-type Rec = Record<string, any>;
-
-function post(who: Person | null, path: string, body: unknown = {}, method = 'POST'): Promise<Response> {
-  const init = jsonPost(body);
-  return api(path, { ...init, method, headers: { ...init.headers, ...(who ? { Authorization: `Bearer ${who.token}` } : {}) } });
-}
-
-async function pushAll(who: Person, ...changes: [table: string, record: Rec, op?: 'upsert' | 'delete'][]) {
-  const mutations = changes.map(([table, record, op = 'upsert']) => ({ mutationId: crypto.randomUUID(), table, op, record }));
-  const res = await post(who, '/api/sync/push', { mutations });
-  expect(res.status).toBe(200);
-  return (await res.json<{ results: { status: string; reason?: string }[] }>()).results;
-}
-
-async function pull(who: Person, since = 0) {
-  const res = await api(`/api/sync/pull?since=${since}`, auth(who.token));
-  return res.json<{ changes: Record<string, Rec[]>; cursor: number; hasMore: boolean }>();
-}
-
-const links = async (who: Person) => (await pull(who)).changes['friend_links']!.filter((l) => !l['deleted']);
-const shared = async (who: Person) => (await pull(who)).changes['shared_plays']!.filter((p) => !p['deleted']);
-
-async function befriend(a: Person, b: Person) {
-  expect((await post(a, '/api/friends/requests', { username: b.user.username })).status).toBe(204);
-  const [link] = (await links(b)).filter((l) => l['friendId'] === a.user.id);
-  expect((await post(b, `/api/friends/requests/${link!['id']}/accept`)).status).toBe(204);
-}
-
-async function friends(): Promise<[Person, Person]> {
-  const pair: [Person, Person] = [await registerUser(), await registerUser()];
-  await befriend(...pair);
-  return pair;
-}
-
-const player = (over: Rec = {}) => ({
-  id: crypto.randomUUID(), userId: null, guestId: null, isMe: false, name: 'Someone', score: null, team: null, won: false, ...over,
-});
-const me = (over: Rec = {}) => player({ isMe: true, name: 'Me', ...over });
-const play = (players: Rec[], over: Rec = {}) => ({
-  id: crypto.randomUUID(), status: 'finished', bggId: 295947, placeholderId: null, gameName: 'Cascadia', playedOn: '2026-12-21',
-  setupStartedAt: null, gameStartedAt: null, endedAt: null, pauses: [], scoring: 'highest', coopResult: null, players, notes: null, ...over,
-});
 const photo = (playId: string) => ({ id: crypto.randomUUID(), playId, width: 10, height: 10, bytes: 4, takenAt: '2026-12-21T20:00:00.000Z' });
 const upload = (who: Person, id: string) =>
   api(`/api/photos/${id}`, { method: 'PUT', headers: { Authorization: `Bearer ${who.token}` }, body: new Uint8Array([0xff, 0xd8, 0xff, 1]) });

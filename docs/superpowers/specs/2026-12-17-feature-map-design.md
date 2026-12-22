@@ -162,6 +162,8 @@ Flow: **choose game → Start setup ⏱ → Start game ⏱ → scores → Finish
 
 **Left to its design:** how a game night ends (by hand or automatically); how expansions and player-count ranges are matched; how ratings from several people are combined.
 
+**Design:** [2026-12-22-piece-5-game-night-design.md](2026-12-22-piece-5-game-night-design.md).
+
 ### 6. Custom scoresheets
 
 **What it gives the user:** scoring that matches each game.

@@ -35,6 +35,7 @@ src/
 │   ├── games/                # Search, game page, placeholder page; GameRepository (device copies) and Placeholders
 │   ├── collection/           # Owned, Wishlist and Want to Play: CollectionService, DetailsLoader, the Collection tab
 │   ├── friends/              # Friends, requests, invite links and a friend's page: FriendsService
+│   ├── nights/               # Game nights: NightsService, the night's screens, and the picker with its pure rules
 │   ├── plays/                # The Play tab, the play flow, saved plays, guests and ratings; pure play-times and play-result
 │   ├── photos/               # Shrinking, storing and uploading play photos
 │   ├── sync/                 # Device database, SyncStore, SyncEngine, LogoutService
@@ -80,7 +81,9 @@ export class Example {
 - Read with `liveSignal(db => …)`, so screens update when a sync or another tab changes the data.
 - To sync a new table, add it to `SyncedTableName`, `DEVICE_FIELDS` and a new `AppDb` version, and register it on the server (`server/CLAUDE.md`). In that version's `upgrade()`, delete the `cursor` key from `meta`: an older app version skips records of tables it doesn't know while its cursor moves past them, so only a pull from 0 brings them in.
 - `plays` holds only the user's own plays. Friends' plays arrive in `shared_plays`, read-only, where `isMe` marks the user and `userId`/`loggedBy` the logger. Show plays through `PlaysService.history`, which has both and leaves out hidden ones. Tables in `PULLED_FIELDS` are never written by a feature.
-- Friends' lists are in `friend_entries`, read after each sync with a cursor per friend; they go when the friendship ends. A failure there doesn't fail the sync.
+- Friends' lists and ratings are in `friend_entries` and `friend_ratings`, read after each sync with a cursor per person. They also hold those of people at an open game night who show theirs, so a friends-only screen filters by `FriendsService.friends()` and a night's by `NightsService.shown`. `SyncEngine.forgetOthers` drops them, also offline, once the user may no longer see them. A failure there doesn't fail the sync.
+- Game nights (`game_nights`, `night_people`, `night_games`) are changed through `NightsService` and pushed like any synced table, but they aren't in the pull: each sync reads the open ones whole from `/api/nights`, and one that is missing there is deleted. Whether a night is over is decided in `nights/night-rules.ts`, by the same 12 hours as on the server.
+- Which games fit a night is decided in the pure `nights/picker.ts`. It works offline.
 - Friendships and settling a play logged twice go through the API and need a connection; `failureText` words the error. Hiding a play and "not a duplicate" are `play_marks`, which sync and work offline.
 - Which plays look like duplicates is decided in the pure `plays/duplicates.ts`.
 - Widening what a user may see also needs a cursor change; see "Sync" in `server/CLAUDE.md`.

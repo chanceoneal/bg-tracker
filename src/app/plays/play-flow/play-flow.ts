@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 
+import { NightsService } from '../../nights/nights.service';
 import { PageTitle } from '../../shell/page-title';
 import { Clock } from '../clock';
 import { PhotosEditorComponent } from '../editors/photos-editor';
@@ -57,6 +58,7 @@ type View = 'auto' | 'scores' | 'finish' | 'saved';
 export class PlayFlowComponent {
   private readonly plays = inject(PlaysService);
   private readonly ratings = inject(RatingsService);
+  private readonly nights = inject(NightsService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   protected readonly ui = ui;
@@ -70,6 +72,9 @@ export class PlayFlowComponent {
     const id = this.id();
     return untracked(() => runInInjectionContext(this.injector, () => this.plays.play(id)));
   });
+
+  /** The open night this play was started from. */
+  protected readonly night = computed(() => this.nights.open()?.find(n => n.id === this.play()?.nightId) ?? null);
 
   protected readonly view = signal<View>('auto');
   /** The step on screen. */
@@ -204,6 +209,15 @@ export class PlayFlowComponent {
     if (!confirm('Discard this play? It will be deleted.')) return;
     await this.run(async () => {
       await this.plays.delete(this.id());
+      await this.router.navigate(['/play'], { replaceUrl: true });
+    });
+  }
+
+  protected async endNight(): Promise<void> {
+    const night = this.night();
+    if (!night || !confirm('End this game night for everyone? Plays stay in your history.')) return;
+    await this.run(async () => {
+      await this.nights.end(night);
       await this.router.navigate(['/play'], { replaceUrl: true });
     });
   }

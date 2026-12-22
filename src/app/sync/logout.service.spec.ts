@@ -1,10 +1,11 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import Dexie from 'dexie';
 
+import { answerNights } from '../../testing/nights';
 import { fakeToken } from '../../testing/tokens';
 import { AuthService } from '../services/auth.service';
 import { DbService } from './db.service';
@@ -25,7 +26,7 @@ describe('LogoutService', () => {
     localStorage.setItem('token', fakeToken(Math.floor(Date.now() / 1000) + 3600));
     localStorage.setItem('user', JSON.stringify({ id: 'A', email: 'A@b.co', username: 'A' }));
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'login', component: Blank }])],
+      providers: [provideHttpClient(withInterceptors([answerNights])), provideHttpClientTesting(), provideRouter([{ path: 'login', component: Blank }])],
     });
     logout = TestBed.inject(LogoutService);
     dbs = TestBed.inject(DbService);

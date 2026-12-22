@@ -19,6 +19,7 @@ import { ownedExpansions, playersWithExpansions } from '../../collection/collect
 import { CollectionService } from '../../collection/collection.service';
 import { GameIdentity } from '../../collection/collection.types';
 import { ListButtonsComponent } from '../../collection/list-buttons';
+import { GameRatingsComponent } from '../../friends/game-ratings';
 import { PageTitle } from '../../shell/page-title';
 import { AppDb, CachedGame } from '../../sync/app-db';
 import { DbService } from '../../sync/db.service';
@@ -51,7 +52,7 @@ class ShownGames {
 /** `/games/:bggId`: one game from BoardGameGeek, from the copy on the device. */
 @Component({
   selector: 'app-game-page',
-  imports: [RouterLink, BggCreditComponent, ListButtonsComponent, LogPlayButtonComponent],
+  imports: [RouterLink, BggCreditComponent, ListButtonsComponent, LogPlayButtonComponent, GameRatingsComponent],
   templateUrl: './game-page.html',
 })
 export class GamePageComponent {

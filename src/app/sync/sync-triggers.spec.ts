@@ -5,6 +5,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { provideRouter } from '@angular/router';
 import Dexie from 'dexie';
 
+import { answerNights } from '../../testing/nights';
 import { fakeToken } from '../../testing/tokens';
 import { authInterceptor } from '../services/auth.interceptor';
 import { AuthService } from '../services/auth.service';
@@ -44,7 +45,7 @@ describe('SyncEngine triggers', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClient(withInterceptors([authInterceptor, answerNights])),
         provideHttpClientTesting(),
         provideRouter([
           { path: 'games', component: Blank }, { path: 'play', component: Blank },

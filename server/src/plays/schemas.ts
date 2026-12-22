@@ -104,6 +104,8 @@ export const playSchema = v.pipe(
       v.maxLength(20, 'A play can have at most 20 players'),
     ),
     notes: v.nullable(v.pipe(v.string(), v.maxLength(2000, 'Notes must be at most 2000 characters'))),
+    /** The game night it was started from. Never checked: a play isn't refused because its night is over. */
+    nightId: v.optional(v.nullable(uuid('nightId')), null),
   }),
   v.check((p) => (p.bggId === null) !== (p.placeholderId === null), 'A play needs either a game or a placeholder, not both'),
   v.check((p) => p.coopResult === null || p.scoring === 'coop', 'coopResult is only for co-op games'),

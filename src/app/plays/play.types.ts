@@ -46,6 +46,8 @@ export type Play = {
   coopResult: CoopResult | null;
   players: PlayPlayer[];
   notes: string | null;
+  /** The game night it was started from. Missing on older plays. */
+  nightId?: string | null;
   createdAt?: string;
   updatedAt: string;
 };

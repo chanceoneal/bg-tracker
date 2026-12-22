@@ -78,6 +78,7 @@ const plays: SyncedTable = {
     coopResult: 'coop_result',
     players: 'players',
     notes: 'notes',
+    nightId: 'night_id',
   },
   json: ['pauses', 'players'],
   schema: playSchema,

@@ -44,6 +44,10 @@ describe('appConfig sync wiring', () => {
       const [pull] = http.match(req => req.url === '/api/sync/pull');
       if (pull) {
         pull.flush({ changes: {}, cursor: 0, hasMore: false });
+      }
+      const [nights] = http.match('/api/nights');
+      if (nights) {
+        nights.flush({ nights: [] });
         break;
       }
       TestBed.tick();

@@ -3,7 +3,9 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError, firstValueFrom, timeout } from 'rxjs';
 
 import { AuthService } from '../services/auth.service';
-import { FriendEntry } from '../friends/friends.types';
+import { FriendEntry, FriendRating } from '../friends/friends.types';
+import { openNights, sharers } from '../nights/night-rules';
+import { GameNight, Night, NightGame, NightPerson } from '../nights/night.types';
 import { AppDb, DEVICE_FIELDS, OutboxEntry, PULLED_FIELDS, PulledTableName, Rejection, SERVER_FIELDS, SyncedTableName } from './app-db';
 import { DbService } from './db.service';
 import { liveSignal } from './live-signal';
@@ -18,8 +20,18 @@ type SyncRecord = { id: string; deleted: boolean; createdAt: string; updatedAt: 
 type PullResponse = { changes: Record<string, SyncRecord[]>; cursor: number; hasMore: boolean };
 
 type FriendsResponse = {
-  friends: Record<string, { changes: (Omit<FriendEntry, 'friendId'> & { deleted: boolean })[]; cursor: number; hasMore: boolean }>;
+  friends: Record<
+    string,
+    {
+      changes: (Omit<FriendEntry, 'friendId'> & { deleted: boolean })[];
+      /** Missing from a server older than game nights. */
+      ratings?: (Omit<FriendRating, 'friendId'> & { deleted: boolean })[];
+      cursor: number;
+      hasMore: boolean;
+    }
+  >;
 };
+type NightsResponse = { nights: Night[] };
 
 const LOCK_NAME = 'bg-tracker-sync';
 const PUSH_BATCH = 100;
@@ -111,6 +123,23 @@ export class SyncEngine {
   }
 
   /**
+   * Reads the open game nights alone, for a night's screen that is open. Does nothing while a sync is
+   * running, which reads them too. A failure is left for the next time.
+   */
+  async refreshNights(): Promise<void> {
+    if (this.current) return;
+    await this.startRun(async (db, scope) => {
+      try {
+        const cursors = Object.keys(await readFriendCursors(db));
+        await this.pullNights(db, scope);
+        if ((await this.shownAccounts(db)).some(id => !cursors.includes(id))) await this.pullFriendLists(db, scope);
+      } catch (err) {
+        if (!(err instanceof RunAbandoned)) console.error('Reading game nights failed', err);
+      }
+    });
+  }
+
+  /**
    * Begins reacting to logins: whenever a user's database is open and the session is valid, asks for
    * persistent storage and syncs, and keeps syncing on reconnect, focus and a timer. Call once at app start.
    */
@@ -188,15 +217,15 @@ export class SyncEngine {
     }, delayMs);
   }
 
-  private startRun(): Promise<void> {
-    const run = this.lockedRun().finally(() => {
+  private startRun(work = (db: AppDb, scope: RunScope) => this.run(db, scope)): Promise<void> {
+    const run = this.lockedRun(work).finally(() => {
       if (this.current === run) this.current = null;
     });
     this.current = run;
     return run;
   }
 
-  private async lockedRun(): Promise<void> {
+  private async lockedRun(work: (db: AppDb, scope: RunScope) => Promise<void>): Promise<void> {
     // Only ever turns an unexpired session into an expired one, so a 401 isn't undone by a still-valid exp.
     if (!this.auth.sessionExpired()) this.auth.refreshExpiry();
     const db = this.dbs.db();
@@ -204,9 +233,9 @@ export class SyncEngine {
     // The run belongs to this login only: its generation, and the user whose token must still be stored.
     const scope: RunScope = { generation: this.generation, userId: this.auth.user()?.id ?? null };
     if (typeof navigator !== 'undefined' && navigator.locks) {
-      await navigator.locks.request(LOCK_NAME, () => this.run(db, scope));
+      await navigator.locks.request(LOCK_NAME, () => work(db, scope));
     } else {
-      await this.run(db, scope);
+      await work(db, scope);
     }
   }
 
@@ -226,6 +255,11 @@ export class SyncEngine {
       this.running.set(true);
       await this.push(db, scope);
       await this.pull(db, scope);
+      await this.pullNights(db, scope).catch(err => {
+        // Left for the next run, like friends' lists: the user's own data has synced.
+        if (err instanceof RunAbandoned) throw err;
+        console.error('Reading game nights failed', err);
+      });
       await this.pullFriendLists(db, scope);
       this.checkLive(scope);
       await db.transaction('rw', db.meta, async () => {
@@ -319,32 +353,95 @@ export class SyncEngine {
   }
 
   /**
-   * Reads friends' lists, each from its own cursor, and drops those of anyone no longer a friend.
-   * A failure is left for the next run: the user's own data has synced.
+   * Reads the open nights, whole. One that is left out is over, or the user is no longer there, so it
+   * goes. Records with changes still to send keep them.
+   */
+  private async pullNights(db: AppDb, scope: RunScope): Promise<void> {
+    this.checkLive(scope);
+    const { nights } = await firstValueFrom(this.http.get<NightsResponse>('/api/nights').pipe(timeout(ANSWER_MS)));
+    this.checkLive(scope);
+    await db.transaction('rw', [db.game_nights, db.night_people, db.night_games, db.outbox], async () => {
+      const outbox = await db.outbox.toArray();
+      const pending = (table: SyncedTableName) => new Set(outbox.filter(e => e.table === table).map(e => e.recordId));
+
+      const [ownNights, ownPeople, ownGames] = [pending('game_nights'), pending('night_people'), pending('night_games')];
+      const local = new Map((await db.game_nights.toArray()).map(night => [night.id, night]));
+      const kept = new Set([...nights.map(night => night.id), ...ownNights]);
+      await db.game_nights.bulkDelete([...local.keys()].filter(id => !kept.has(id)));
+      await db.game_nights.bulkPut(
+        nights.map(({ people: _, games: __, ...night }): GameNight => {
+          const mine = ownNights.has(night.id) ? local.get(night.id) : undefined;
+          return mine ? { ...night, hostUserId: mine.hostUserId, endedAt: mine.endedAt } : night;
+        }),
+      );
+
+      const replace = async <T extends NightPerson | NightGame>(table: 'night_people' | 'night_games', sent: T[], own: Set<string>) => {
+        const ids = new Set(sent.map(record => record.id));
+        const rows = (await db.table(table).toArray()) as T[];
+        await db.table(table).bulkDelete(rows.filter(r => !kept.has(r.nightId) || (!ids.has(r.id) && !own.has(r.id))).map(r => r.id));
+        await db.table(table).bulkPut(sent.filter(record => !own.has(record.id)));
+      };
+      await replace('night_people', nights.flatMap(night => night.people), ownPeople);
+      await replace('night_games', nights.flatMap(night => night.games), ownGames);
+    });
+  }
+
+  /** Accounts whose lists this user may see: friends, and people at an open night who show theirs. */
+  private async shownAccounts(db: AppDb): Promise<string[]> {
+    const me = this.auth.user()?.id ?? '';
+    const [links, nights, people, games] = await Promise.all([
+      db.friend_links.toArray(),
+      db.game_nights.toArray(),
+      db.night_people.toArray(),
+      db.night_games.toArray(),
+    ]);
+    const friends = links.filter(l => l.status === 'friends').map(l => l.friendId);
+    return [...new Set([...friends, ...sharers(openNights(nights, people, games, me, Date.now()), me)])];
+  }
+
+  /**
+   * Deletes the lists, ratings and cursors of anyone whose lists the user may no longer see. Works
+   * offline, for a night that has run out. Returns the cursors that are left.
+   */
+  async forgetOthers(db: AppDb): Promise<Record<string, number>> {
+    return db.transaction(
+      'rw',
+      [db.friend_links, db.game_nights, db.night_people, db.night_games, db.friend_entries, db.friend_ratings, db.meta],
+      async () => {
+        const shown = new Set(await this.shownAccounts(db));
+        const known = await readFriendCursors(db);
+        const current = Object.fromEntries(Object.entries(known).filter(([id]) => shown.has(id)));
+        if (Object.keys(current).length < Object.keys(known).length) {
+          await db.friend_entries.filter(entry => !shown.has(entry.friendId)).delete();
+          await db.friend_ratings.filter(rating => !shown.has(rating.friendId)).delete();
+          await db.meta.put({ key: 'friendCursors', value: current });
+        }
+        return current;
+      },
+    );
+  }
+
+  /**
+   * Reads the lists and ratings of friends and of people at a night, each from its own cursor, and
+   * drops those the user may no longer see. A failure is left for the next run: the user's own data
+   * has synced.
    */
   private async pullFriendLists(db: AppDb, scope: RunScope): Promise<void> {
     try {
       for (let more = true; more; ) {
         this.checkLive(scope);
-        const friends = new Set((await db.friend_links.toArray()).filter(l => l.status === 'friends').map(l => l.friendId));
-        const cursors = await db.transaction('rw', [db.friend_entries, db.meta], async () => {
-          const known = await readFriendCursors(db);
-          const current = Object.fromEntries(Object.entries(known).filter(([id]) => friends.has(id)));
-          if (Object.keys(current).length < Object.keys(known).length) {
-            await db.friend_entries.filter(entry => !friends.has(entry.friendId)).delete();
-            await db.meta.put({ key: 'friendCursors', value: current });
-          }
-          return current;
-        });
-        if (friends.size === 0) return;
+        const cursors = await this.forgetOthers(db);
+        if ((await this.shownAccounts(db)).length === 0) return;
         const page = await firstValueFrom(
           this.http.post<FriendsResponse>('/api/friends/collections', { cursors }).pipe(timeout(ANSWER_MS)),
         );
         this.checkLive(scope);
-        await db.transaction('rw', [db.friend_entries, db.meta], async () => {
-          for (const [friendId, { changes }] of Object.entries(page.friends)) {
-            await db.friend_entries.bulkDelete(changes.filter(c => c.deleted).map(c => c.id));
-            await db.friend_entries.bulkPut(changes.filter(c => !c.deleted).map(({ deleted: _, ...entry }) => ({ ...entry, friendId })));
+        await db.transaction('rw', [db.friend_entries, db.friend_ratings, db.meta], async () => {
+          for (const [friendId, { changes, ratings = [] }] of Object.entries(page.friends)) {
+            for (const [table, records] of [['friend_entries', changes], ['friend_ratings', ratings]] as const) {
+              await db.table(table).bulkDelete(records.filter(r => r.deleted).map(r => r.id));
+              await db.table(table).bulkPut(records.filter(r => !r.deleted).map(({ deleted: _, ...record }) => ({ ...record, friendId })));
+            }
           }
           const read = Object.fromEntries(Object.entries(page.friends).map(([id, { cursor }]) => [id, cursor]));
           await db.meta.put({ key: 'friendCursors', value: { ...cursors, ...read } });

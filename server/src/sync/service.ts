@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { NightWrites, isNightTable } from '../nights/push.js';
 import { playsById, playsOfPhotos, playsWithGuests, shareStatements, sharedPlaysStatement, toSharedPlay } from '../plays/viewers.js';
 import { SYNCED_TABLES, type SyncedTable } from './tables.js';
 
@@ -118,11 +119,26 @@ export async function push(db: D1Database, userId: string, mutations: Mutation[]
   const touched = { plays: new Set<string>(), photos: new Set<string>(), guests: new Set<string>() };
 
   const now = new Date().toISOString();
+  const nights = await NightWrites.load(db, userId, now, mutations);
   const statements: D1PreparedStatement[] = [];
   const results: MutationResult[] = [];
 
   for (const m of mutations) {
     if (seen.has(m.mutationId)) {
+      results.push({ mutationId: m.mutationId, status: 'ok' });
+      continue;
+    }
+    const log = db
+      .prepare('INSERT INTO sync_mutations (user_id, mutation_id, applied_at) VALUES (?, ?, ?)')
+      .bind(userId, m.mutationId, now);
+    if (isNightTable(m.table)) {
+      const outcome = nights.write(m);
+      if ('reason' in outcome) {
+        results.push(rejected(m.mutationId, outcome.reason));
+        continue;
+      }
+      statements.push(...outcome.statements, log);
+      seen.add(m.mutationId);
       results.push({ mutationId: m.mutationId, status: 'ok' });
       continue;
     }
@@ -159,12 +175,12 @@ export async function push(db: D1Database, userId: string, mutations: Mutation[]
       links.linked.set(id, after);
       if (after !== before) touched.guests.add(id);
     }
-    if (table.name === 'plays') touched.plays.add(id);
+    if (table.name === 'plays') {
+      touched.plays.add(id);
+      if (typeof record['nightId'] === 'string') nights.touched.add(record['nightId']);
+    }
     if (table.name === 'play_photos') touched.photos.add(id);
 
-    const log = db
-      .prepare('INSERT INTO sync_mutations (user_id, mutation_id, applied_at) VALUES (?, ?, ?)')
-      .bind(userId, m.mutationId, now);
     if (m.op === 'delete') {
       // A delete of a missing row only records the mutation, so no sequence number is spent.
       if (existing) {
@@ -190,6 +206,11 @@ export async function push(db: D1Database, userId: string, mutations: Mutation[]
   if (touched.plays.size > 0) statements.push(...shareStatements(db, playsById(userId, [...touched.plays])));
   if (touched.photos.size > 0) statements.push(...shareStatements(db, playsOfPhotos(userId, [...touched.photos])));
   if (touched.guests.size > 0) statements.push(...shareStatements(db, playsWithGuests(userId, [...touched.guests])));
+  if (nights.touched.size > 0) {
+    const ids = [...nights.touched];
+    statements.unshift(nights.before(ids));
+    statements.push(nights.after(ids));
+  }
   if (statements.length > 0) await db.batch(statements);
   return results;
 }
