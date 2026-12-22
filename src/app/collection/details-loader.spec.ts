@@ -83,6 +83,20 @@ describe('DetailsLoader', () => {
     );
   const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
+  it('loads the user’s own games before friends’, and counts only their own', async () => {
+    await dbs.current().friend_entries.put({ id: 'f', friendId: 'B', bggId: 5, name: 'Theirs', kind: 'base', list: 'owned', updatedAt: '' });
+    await list(range(10, 29));
+    loader.start();
+    const first = await next();
+    expect(ids(first)).toEqual(range(10, 29));
+    expect(loader.progress()).toEqual({ loaded: 0, total: 20 });
+    answer(first);
+    const second = await next();
+    expect(ids(second)).toEqual([5]);
+    answer(second);
+    await expectNone();
+  });
+
   it('loads missing games 20 at a time, one request after another', async () => {
     await list(range(1, 45));
     loader.start();

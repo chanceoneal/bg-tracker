@@ -1,6 +1,6 @@
 import { Injectable, Signal, inject } from '@angular/core';
 
-import { PlayPhoto } from '../plays/play.types';
+import { PlayPhoto, SharedPhoto } from '../plays/play.types';
 import { DbService } from '../sync/db.service';
 import { liveSignal } from '../sync/live-signal';
 import { SyncStore } from '../sync/sync-store';
@@ -49,7 +49,7 @@ export class PhotosService {
   }
 
   /** The image: from the device, else downloaded once the server has it. Null until it is uploaded. */
-  async image(photo: PlayPhoto): Promise<Blob | null> {
+  async image(photo: SharedPhoto): Promise<Blob | null> {
     const db = this.dbs.current();
     const kept = await db.photoBlobs.get(photo.id);
     if (kept) return kept.blob;

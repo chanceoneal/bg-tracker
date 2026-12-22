@@ -23,6 +23,8 @@ const isDate = (s: string) => {
 
 const player = v.object({
   id: uuid('Player id'),
+  /** A friend's account. Older app versions don't send it. */
+  userId: v.optional(v.nullable(uuid('userId')), null),
   guestId: v.nullable(uuid('guestId')),
   isMe: v.boolean(),
   name: v.pipe(
@@ -108,6 +110,11 @@ export const playSchema = v.pipe(
   v.check((p) => coopMatches(p), "Every player's result must match the co-op result"),
   v.check((p) => new Set(p.players.map((pl) => pl.id)).size === p.players.length, 'Player ids must be unique'),
   v.check((p) => p.players.filter((pl) => pl.isMe).length <= 1, 'Only one player can be you'),
+  v.check((p) => p.players.every((pl) => pl.userId === null || (!pl.isMe && pl.guestId === null)), 'A friend is neither you nor a guest'),
+  v.check((p) => {
+    const accounts = p.players.flatMap((pl) => (pl.userId === null ? [] : [pl.userId]));
+    return new Set(accounts).size === accounts.length;
+  }, 'A friend can be in a play only once'),
   v.check((p) => p.scoring === 'teams' || p.players.every((pl) => pl.team === null), 'Teams are only for team games'),
   v.check((p) => timesInOrder(p), 'Play times are out of order'),
   v.check((p) => pausesFit(p), "Pauses must be in order, not overlap and fall inside the play's times"),
@@ -116,8 +123,20 @@ export const playSchema = v.pipe(
 export const guestSchema = v.object({
   id: uuid('id'),
   name: v.pipe(v.string(), v.trim(), v.minLength(1, 'Name is required'), v.maxLength(50, 'Name must be at most 50 characters')),
-  linkedUserId: v.pipe(v.null('linkedUserId must be empty')),
+  /** The friend this guest turned out to be. Push checks that they are one. */
+  linkedUserId: v.nullable(uuid('linkedUserId')),
 });
+
+/** What a user has decided about plays: a shared one to hide, or two that aren't duplicates. */
+export const playMarkSchema = v.pipe(
+  v.object({
+    id: uuid('id'),
+    kind: v.picklist(['hidden', 'not_duplicate'], 'kind must be hidden or not_duplicate'),
+    playId: uuid('playId'),
+    otherPlayId: v.nullable(uuid('otherPlayId')),
+  }),
+  v.check((m) => (m.kind === 'not_duplicate') === (m.otherPlayId !== null), 'otherPlayId is only for not_duplicate'),
+);
 
 export const ratingSchema = v.object({
   id: uuid('id'),

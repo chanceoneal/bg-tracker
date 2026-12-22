@@ -6,7 +6,7 @@ import { map } from 'rxjs';
 
 import { BggCreditComponent } from '../../games/bgg-credit';
 import { formatPlayers, formatTime } from '../../games/game-page/game-format';
-import { CollectionRow, SortKey, View, buildRows, sortRows } from '../collection-rows';
+import { CollectionRow, SortKey, View, buildRows, expansionsText, rowDetails, sortRows } from '../collection-rows';
 import { CollectionService, ListChange } from '../collection.service';
 import { CollectionEntry, LISTS, ListName } from '../collection.types';
 import { DetailsLoader } from '../details-loader';
@@ -126,16 +126,8 @@ export class CollectionPageComponent {
     return text ?? '–';
   }
 
-  protected expansions(row: CollectionRow): string {
-    return row.expansionCount === 0 ? '' : `+${row.expansionCount} ${row.expansionCount === 1 ? 'expansion' : 'expansions'}`;
-  }
-
-  protected details(row: CollectionRow): string {
-    const players = this.players(row);
-    return [players && `${players} ${players === '1' ? 'player' : 'players'}`, this.time(row), this.expansions(row)]
-      .filter(part => part)
-      .join(' · ');
-  }
+  protected readonly expansions = expansionsText;
+  protected readonly details = rowDetails;
 
   protected imageFailed(url: string): void {
     this.brokenImages.update(broken => new Set(broken).add(url));

@@ -1,6 +1,6 @@
 import { Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 
-import { PlayPhoto } from '../plays/play.types';
+import { SharedPhoto } from '../plays/play.types';
 import { PhotosService } from './photos.service';
 
 type View = { state: 'loading' } | { state: 'ready'; url: string } | { state: 'waiting' } | { state: 'failed' };
@@ -39,7 +39,7 @@ type View = { state: 'loading' } | { state: 'ready'; url: string } | { state: 'w
 })
 export class PhotoThumbComponent {
   private readonly photos = inject(PhotosService);
-  readonly photo = input.required<PlayPhoto>();
+  readonly photo = input.required<SharedPhoto>();
   readonly label = input('Board photo');
   protected readonly view = signal<View>({ state: 'loading' });
   protected readonly open = signal(false);
@@ -63,7 +63,7 @@ export class PhotoThumbComponent {
     inject(DestroyRef).onDestroy(() => this.release());
   }
 
-  private async load(photo: PlayPhoto): Promise<void> {
+  private async load(photo: SharedPhoto): Promise<void> {
     if (this.view().state === 'ready') return;
     try {
       const blob = await this.photos.image(photo);

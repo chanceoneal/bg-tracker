@@ -10,13 +10,14 @@ import { ResultEditorComponent } from '../editors/result-editor';
 import { ScoresEditorComponent } from '../editors/scores-editor';
 import { TimesEditorComponent } from '../editors/times-editor';
 import { GameThumbComponent } from '../game-thumb';
+import { SharedPlayComponent } from '../shared-play';
 import { shortDate } from '../play-summary';
 import { PlaysService } from '../plays.service';
 import { ui } from '../ui';
 
 const MAX_NOTES = 2000;
 
-/** `/plays/:id`: a saved play, with every part editable in place. */
+/** `/plays/:id`: a saved play, with every part editable in place, or one a friend shared, read-only. */
 @Component({
   selector: 'app-play-page',
   imports: [
@@ -27,11 +28,14 @@ const MAX_NOTES = 2000;
     ResultEditorComponent,
     TimesEditorComponent,
     PhotosEditorComponent,
+    SharedPlayComponent,
   ],
   template: `
     @let p = play();
     <div [class]="ui.narrow">
-      @if (p === null) {
+      @if (shared(); as shared) {
+        <app-shared-play [play]="shared" />
+      } @else if (missing()) {
         <p class="rounded-[14px] border border-dashed px-4 py-6 text-center text-[13px] border-gray-300 dark:border-gray-700" [class]="ui.muted">
           This play isn’t on this device.
         </p>
@@ -90,8 +94,13 @@ export class PlayPageComponent {
   });
   protected readonly play = computed(() => this.source()());
 
+  /** Someone else's play, when it isn't the user's own. */
+  private readonly sharedSource = this.plays.sharedPlay(() => this.id());
+  protected readonly shared = computed(() => (this.play() === null ? this.sharedSource() : null));
+  protected readonly missing = computed(() => this.play() === null && this.sharedSource() === null);
+
   constructor() {
-    inject(PageTitle).follow(computed(() => this.play()?.gameName ?? null));
+    inject(PageTitle).follow(computed(() => (this.play() ?? this.shared())?.gameName ?? null));
   }
 
   protected async setNotes(event: Event): Promise<void> {

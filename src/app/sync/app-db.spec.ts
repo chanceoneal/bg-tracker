@@ -51,4 +51,19 @@ describe('AppDb', () => {
     expect(await db.photoUploads.count()).toBe(0);
     db.close();
   });
+
+  it('upgrading from version 3 keeps plays and pulls everything again', async () => {
+    const old = new Dexie('bg-tracker-old');
+    old.version(3).stores({ plays: 'id, status, playedOn, bggId, placeholderId, createdAt', meta: 'key' });
+    await old.table('plays').add({ id: 'x', status: 'finished', playedOn: '2026-12-21', players: [] });
+    await old.table('meta').put({ key: 'cursor', value: 40 });
+    old.close();
+
+    const db = new AppDb('old');
+    expect(await db.meta.get('cursor')).toBeUndefined();
+    expect(await db.plays.count()).toBe(1);
+    expect(await db.shared_plays.count()).toBe(0);
+    expect(await db.friend_entries.count()).toBe(0);
+    db.close();
+  });
 });

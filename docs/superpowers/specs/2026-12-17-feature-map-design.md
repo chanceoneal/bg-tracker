@@ -140,6 +140,8 @@ Flow: **choose game → Start setup ⏱ → Start game ⏱ → scores → Finish
 
 **Left to its design:** who can edit a shared play (the logger only, or any player); how a guest's plays get linked (who claims and who approves); whether a player can hide a shared play from their own history.
 
+**Design:** [2026-12-22-piece-4-friends-design.md](2026-12-22-piece-4-friends-design.md).
+
 ### 5. Game night and picker
 
 **What it gives the user:** settle what to play, faster.
@@ -200,5 +202,4 @@ Flow: **choose game → Start setup ⏱ → Start game ⏱ → scores → Finish
 ## What this map leaves open
 
 - The look and layout of every screen. Each piece's design covers its own screens.
-- The app icon. It still uses Angular's placeholder logo.
 - Auth screens beyond the existing login (registration, password reset). These sit outside the numbered pieces and can be added with piece 4.

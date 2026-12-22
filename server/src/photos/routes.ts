@@ -5,6 +5,7 @@ import { ApiError } from '../errors.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { limitPerUser } from '../middleware/rate-limit.js';
 import { MAX_PHOTO_BYTES } from '../plays/schemas.js';
+import { playsOfPhotos, shareStatements } from '../plays/viewers.js';
 
 /** Where a photo's image is kept in R2. */
 export const photoKey = (userId: string, id: string) => `photos/${userId}/${id}.jpg`;
@@ -14,6 +15,21 @@ const rateLimit = limitPerUser((env) => env.PHOTOS_LIMITER, 'Too many photo requ
 const isUuid = (id: string) => v.is(v.pipe(v.string(), v.uuid()), id);
 
 type PhotoRow = { user_id: string; deleted: number; uploaded: number };
+
+/** A photo the user may see: their own, or one of a play shared with them. */
+async function findVisible(db: D1Database, id: string, userId: string): Promise<PhotoRow> {
+  if (!isUuid(id)) throw new ApiError('Photo id must be a UUID', 400);
+  const row = await db
+    .prepare(
+      `SELECT ph.user_id, ph.deleted, ph.uploaded FROM play_photos ph WHERE ph.id = ?1 AND (ph.user_id = ?2 OR EXISTS (
+         SELECT 1 FROM play_viewers v JOIN plays p ON p.id = v.play_id
+         WHERE v.play_id = ph.play_id AND v.user_id = ?2 AND v.removed = 0 AND p.user_id = ph.user_id))`,
+    )
+    .bind(id, userId)
+    .first<PhotoRow>();
+  if (!row) throw new ApiError('No such photo', 404);
+  return row;
+}
 
 async function findOwn(db: D1Database, id: string, userId: string): Promise<PhotoRow> {
   if (!isUuid(id)) throw new ApiError('Photo id must be a UUID', 400);
@@ -50,15 +66,17 @@ export const photoRoutes = new Hono<AppEnv>()
       c.env.DB.prepare(
         'UPDATE play_photos SET uploaded = 1, updated_seq = (SELECT seq FROM sync_seq), updated_at = ? WHERE id = ? AND user_id = ?',
       ).bind(new Date().toISOString(), id, userId),
+      // Viewers learn that the image has arrived.
+      ...shareStatements(c.env.DB, playsOfPhotos(userId, [id])),
     ]);
     return c.body(null, 204);
   })
   .get('/:id', async (c) => {
     const { userId } = c.get('user');
     const id = c.req.param('id');
-    const row = await findOwn(c.env.DB, id, userId);
+    const row = await findVisible(c.env.DB, id, userId);
     if (row.deleted || !row.uploaded) throw new ApiError('No such photo', 404);
-    const object = await c.env.PHOTOS.get(photoKey(userId, id));
+    const object = await c.env.PHOTOS.get(photoKey(row.user_id, id));
     if (!object) throw new ApiError('No such photo', 404);
     return c.body(object.body, 200, {
       'Content-Type': 'image/jpeg',

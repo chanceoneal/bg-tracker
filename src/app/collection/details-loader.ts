@@ -13,11 +13,11 @@ const BATCH = 20;
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const PAUSE_MS = 60_000;
 
-/** A game on any list, and when its stored copy was saved. */
-type Listed = { bggId: number; cachedAt: number | null };
+/** A game on any list, whether it is on the user's own, and when its stored copy was saved. */
+type Listed = { bggId: number; mine: boolean; cachedAt: number | null };
 
 /**
- * Loads the details of games on the user's lists that this device has no copy of, or an old one:
+ * Loads the details of games on the user's and their friends' lists that this device has no copy of, or an old one:
  * after an import, and when entries arrive from another device.
  */
 @Injectable({ providedIn: 'root' })
@@ -35,9 +35,9 @@ export class DetailsLoader {
   private readonly paused = signal(false);
   private started = false;
 
-  /** How many listed games have their details; null when none is missing. */
+  /** How many of the user's own listed games have their details; null when none is missing. */
   readonly progress = computed(() => {
-    const listed = this.listed();
+    const listed = this.listed().filter(game => game.mine);
     const missing = listed.filter(game => game.cachedAt === null && !this.unknown().has(game.bggId)).length;
     return missing === 0 ? null : { loaded: listed.length - missing, total: listed.length };
   });
@@ -88,12 +88,13 @@ export class DetailsLoader {
     }
   }
 
-  /** Missing games first, then old copies. */
+  /** The user's missing games first, then friends', then old copies. */
   private wanted(listed: Listed[]): number[] {
     const askable = listed.filter(game => !this.unknown().has(game.bggId));
     const oldest = Date.now() - MAX_AGE_MS;
     return [
-      ...askable.filter(game => game.cachedAt === null),
+      ...askable.filter(game => game.cachedAt === null && game.mine),
+      ...askable.filter(game => game.cachedAt === null && !game.mine),
       ...askable.filter(game => game.cachedAt !== null && game.cachedAt < oldest),
     ].map(game => game.bggId);
   }
@@ -105,7 +106,8 @@ export class DetailsLoader {
 }
 
 async function readListed(db: AppDb): Promise<Listed[]> {
-  const bggIds = [...new Set((await db.collection_entries.toArray()).map(entry => entry.bggId))];
+  const mine = new Set((await db.collection_entries.toArray()).map(entry => entry.bggId));
+  const bggIds = [...new Set([...mine, ...(await db.friend_entries.toArray()).map(entry => entry.bggId)])];
   const games = await db.games.bulkGet(bggIds);
-  return bggIds.map((bggId, i) => ({ bggId, cachedAt: games[i]?.cachedAt ?? null }));
+  return bggIds.map((bggId, i) => ({ bggId, mine: mine.has(bggId), cachedAt: games[i]?.cachedAt ?? null }));
 }

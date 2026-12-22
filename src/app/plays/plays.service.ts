@@ -5,7 +5,10 @@ import { AppDb } from '../sync/app-db';
 import { DbService } from '../sync/db.service';
 import { liveSignal } from '../sync/live-signal';
 import { Change, SyncStore } from '../sync/sync-store';
-import { Play, PlayPlayer } from './play.types';
+import { findDuplicates } from './duplicates';
+import { GuestsService } from './guests.service';
+import { HistoryPlay, Play, PlayPlayer, SharedPlay } from './play.types';
+import { PlayMarksService } from './play-marks.service';
 import { playedOnFor } from './play-times';
 import { RatingsService } from './ratings.service';
 
@@ -26,6 +29,8 @@ export class PlaysService {
   private readonly dbs = inject(DbService);
   private readonly store = inject(SyncStore);
   private readonly ratings = inject(RatingsService);
+  private readonly guests = inject(GuestsService);
+  private readonly marks = inject(PlayMarksService);
 
   /** `undefined` while loading. */
   readonly plays = liveSignal<Play[] | undefined>(db => db.plays.toArray(), undefined);
@@ -36,12 +41,29 @@ export class PlaysService {
       .sort((a, b) => (b.createdAt ?? b.updatedAt).localeCompare(a.createdAt ?? a.updatedAt)),
   );
   readonly finished = computed(() => (this.plays() ?? []).filter(p => p.status === 'finished').sort(newest));
-  readonly recent = computed(() => this.finished().slice(0, RECENT_PLAYS));
+  /** Every play friends have shared, hidden ones too. `undefined` while loading. */
+  readonly allShared = liveSignal<SharedPlay[] | undefined>(db => db.shared_plays.toArray(), undefined);
+  readonly shared = computed(() => {
+    // Without the marks yet, a hidden play would flash up.
+    if (this.marks.marks() === undefined) return [];
+    const hidden = this.marks.hidden();
+    return (this.allShared() ?? []).filter(p => !hidden.has(p.id));
+  });
+  /** The user's finished plays and those friends shared, newest first. */
+  readonly history = computed<HistoryPlay[]>(() => [...this.finished(), ...this.shared()].sort(newest));
+  readonly recent = computed(() => this.history().slice(0, RECENT_PLAYS));
+  /** Plays that look like one play logged twice. */
+  readonly duplicates = computed(() => {
+    const me = this.auth.user()?.id;
+    return me ? findDuplicates(this.finished(), this.shared(), this.marks.notDuplicates(), me, this.guests.linked()) : [];
+  });
   /** The games of the latest finished plays, each once. */
   readonly recentGames = computed<RecentGame[]>(() => {
     const seen = new Set<string>();
     const games: RecentGame[] = [];
-    for (const { bggId, placeholderId, gameName } of this.finished()) {
+    for (const { bggId, placeholderId, gameName } of this.history()) {
+      // A friend's placeholder isn't a game this user can start.
+      if (bggId === null && placeholderId === null) continue;
       const key = bggId !== null ? `g${bggId}` : `p${placeholderId}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -50,6 +72,14 @@ export class PlaysService {
     }
     return games;
   });
+
+  /** A play a friend shared, hidden or not: `undefined` while loading, `null` when there is none. */
+  sharedPlay(id: () => string): Signal<SharedPlay | null | undefined> {
+    return computed(() => {
+      const shared = this.allShared();
+      return shared === undefined ? undefined : (shared.find(p => p.id === id()) ?? null);
+    });
+  }
 
   /** `undefined` while loading, `null` when the device has no such play. Call in an injection context. */
   play(id: Signal<string> | string): Signal<Play | null | undefined> {
@@ -70,14 +100,15 @@ export class PlaysService {
     const user = this.auth.user()!;
     const now = new Date();
     const id = crypto.randomUUID();
-    await db.transaction('rw', [db.plays, db.outbox], async () => {
+    await db.transaction('rw', [db.plays, db.guests, db.friend_links, db.outbox], async () => {
       const all = await db.plays.toArray();
       const last = all.reduce<Play | null>((a, b) => (!a || (b.createdAt ?? '') > (a.createdAt ?? '') ? b : a), null);
       const sameGame = all
         .filter(p => p.status === 'finished' && (game.bggId !== undefined ? p.bggId === game.bggId : p.placeholderId === game.placeholderId))
         .sort(newest)[0];
-      const me: PlayPlayer = { id: '', guestId: null, isMe: true, name: user.username, score: null, team: null, won: false };
-      const players = (last?.players.length ? last.players : [me]).map(p => ({
+      const me: PlayPlayer = { id: '', userId: null, guestId: null, isMe: true, name: user.username, score: null, team: null, won: false };
+      const people = last?.players.length ? await asFriends(db, last.players) : [me];
+      const players = people.map(p => ({
         ...p,
         id: crypto.randomUUID(),
         name: p.isMe ? user.username : p.name,
@@ -179,4 +210,18 @@ export class PlaysService {
     if (this.dbs.db() !== db) throw new Error('The user changed while saving');
     return this.store.apply(changes);
   }
+}
+
+/** Guests who turned out to be friends join as themselves, each person once. */
+async function asFriends(db: AppDb, players: PlayPlayer[]): Promise<PlayPlayer[]> {
+  const links = new Map((await db.guests.toArray()).map(g => [g.id, g.linkedUserId]));
+  const names = new Map((await db.friend_links.toArray()).filter(l => l.status === 'friends').map(l => [l.friendId, l.friendName]));
+  const seen = new Set(players.flatMap(p => (p.userId ? [p.userId] : [])));
+  return players.flatMap(player => {
+    const friendId = player.guestId ? links.get(player.guestId) : null;
+    if (!friendId || !names.has(friendId)) return [player];
+    if (seen.has(friendId)) return [];
+    seen.add(friendId);
+    return [{ ...player, guestId: null, userId: friendId, name: names.get(friendId)! }];
+  });
 }

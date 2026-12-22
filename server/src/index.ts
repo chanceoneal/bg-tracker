@@ -4,9 +4,11 @@ import { assertJwtSecret, type AppEnv } from './env.js';
 import { onError } from './errors.js';
 import { authRoutes } from './auth/routes.js';
 import { collectionRoutes } from './collection/routes.js';
+import { friendsRoutes, inviteRoutes } from './friends/routes.js';
 import { gamesRoutes } from './games/routes.js';
 import { imageRoutes } from './images/routes.js';
 import { photoRoutes } from './photos/routes.js';
+import { playsRoutes } from './plays/routes.js';
 import { syncRoutes } from './sync/routes.js';
 
 const api = new Hono<AppEnv>();
@@ -17,8 +19,11 @@ api.use('*', async (c, next) => {
 api.get('/health', (c) => c.json({ status: 'ok' }));
 api.route('/auth', authRoutes);
 api.route('/collection', collectionRoutes);
+api.route('/friends', friendsRoutes);
 api.route('/games', gamesRoutes);
+api.route('/invites', inviteRoutes);
 api.route('/photos', photoRoutes);
+api.route('/plays', playsRoutes);
 api.route('/sync', syncRoutes);
 api.notFound((c) => c.json({ error: 'Not found' }, 404));
 api.onError(onError);

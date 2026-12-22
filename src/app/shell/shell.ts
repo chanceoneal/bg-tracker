@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 
+import { FriendsService } from '../friends/friends.service';
 import { AuthService } from '../services/auth.service';
 import { SyncEngine } from '../sync/sync-engine';
 import { AccountMenuComponent } from './account-menu';
@@ -17,6 +18,7 @@ export const TABS: { path: string; label: string; icon: string }[] = [
   { path: '/games', label: 'Games', icon: 'fa-dice' },
   { path: '/collection', label: 'Collection', icon: 'fa-layer-group' },
   { path: '/play', label: 'Play', icon: 'fa-play' },
+  { path: '/friends', label: 'Friends', icon: 'fa-user-group' },
 ];
 
 /**
@@ -34,6 +36,7 @@ export class ShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly update = inject(AppUpdate);
   protected readonly tabs = TABS;
+  private readonly friends = inject(FriendsService);
 
   protected readonly title = inject(PageTitle).title;
   protected readonly backNavigation = inject(BackNavigation);
@@ -50,6 +53,11 @@ export class ShellComponent {
     if (pending === 0) return 'Log in to sync';
     return `Log in to sync · ${pending} ${pending === 1 ? 'change' : 'changes'} waiting`;
   });
+
+  /** How many friend requests wait for an answer, on the Friends tab; 0 for none and for other tabs. */
+  protected waiting(path: string): number {
+    return path === '/friends' ? this.friends.incoming().length : 0;
+  }
 
   private routeBack(): string | null {
     let route = this.router.routerState.snapshot.root;

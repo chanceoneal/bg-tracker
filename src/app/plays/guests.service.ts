@@ -41,11 +41,23 @@ export class GuestsService {
     );
   });
 
+  /** Guest ID to the friend it is linked to. */
+  readonly linked = computed<ReadonlyMap<string, string>>(
+    () => new Map(this.data().guests.flatMap(g => (g.linkedUserId ? [[g.id, g.linkedUserId] as const] : []))),
+  );
+
+  /** Says which friend a guest is, so plays with the guest reach them; null undoes it. */
+  async link(id: string, friendId: string | null): Promise<void> {
+    const guest = await this.dbs.current().guests.get(id);
+    if (!guest) throw new Error(`Guest ${id} not found`);
+    await this.store.upsert('guests', { ...guest, linkedUserId: friendId });
+  }
+
   /** Adds a guest, or returns the one with that name already. */
   async add(name: string): Promise<Guest> {
     const clean = checkName(name);
     const db = this.dbs.current();
-    const existing = (await db.guests.toArray()).find(g => g.name.toLowerCase() === clean.toLowerCase());
+    const existing = (await db.guests.toArray()).find(g => !g.linkedUserId && g.name.toLowerCase() === clean.toLowerCase());
     if (existing) return existing;
     const now = new Date().toISOString();
     const guest: Guest = { id: crypto.randomUUID(), name: clean, linkedUserId: null, createdAt: now, updatedAt: now };

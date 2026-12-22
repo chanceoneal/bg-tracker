@@ -13,6 +13,7 @@ const hasGameId: CanMatchFn = (_route, segments) => {
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./login/login').then(m => m.LoginComponent), title: 'Log in' },
   { path: 'register', loadComponent: () => import('./register/register').then(m => m.RegisterComponent), title: 'Create account' },
+  { path: 'invite/:token', loadComponent: () => import('./friends/invite-page/invite-page').then(m => m.InvitePageComponent), title: 'Invite' },
   {
     path: '',
     component: ShellComponent,
@@ -72,6 +73,23 @@ export const routes: Routes = [
         loadComponent: () => import('./plays/play-page/play-page').then(m => m.PlayPageComponent),
         title: 'Play',
         data: { back: '/play' },
+      },
+      {
+        path: 'plays/compare/:a/:b',
+        loadComponent: () => import('./plays/compare-page/compare-page').then(m => m.ComparePageComponent),
+        title: 'Logged twice',
+        data: { back: '/play' },
+      },
+      {
+        path: 'friends',
+        loadComponent: () => import('./friends/friends-page/friends-page').then(m => m.FriendsPageComponent),
+        title: 'Friends',
+      },
+      {
+        path: 'friends/:id',
+        loadComponent: () => import('./friends/friend-page/friend-page').then(m => m.FriendPageComponent),
+        title: 'Friend',
+        data: { back: '/friends' },
       },
       {
         path: 'guests',

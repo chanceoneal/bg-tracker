@@ -34,6 +34,7 @@ src/
 │   ├── shell/                # Frame around logged-in screens: header, tabs, side menu, sync status, account menu
 │   ├── games/                # Search, game page, placeholder page; GameRepository (device copies) and Placeholders
 │   ├── collection/           # Owned, Wishlist and Want to Play: CollectionService, DetailsLoader, the Collection tab
+│   ├── friends/              # Friends, requests, invite links and a friend's page: FriendsService
 │   ├── plays/                # The Play tab, the play flow, saved plays, guests and ratings; pure play-times and play-result
 │   ├── photos/               # Shrinking, storing and uploading play photos
 │   ├── sync/                 # Device database, SyncStore, SyncEngine, LogoutService
@@ -78,7 +79,11 @@ export class Example {
 - Save user data with `SyncStore.upsert` / `remove`, or `apply` for several changes that must be saved together. They queue the changes for the server. Never call `/api/sync` or write a synced Dexie table from a feature.
 - Read with `liveSignal(db => …)`, so screens update when a sync or another tab changes the data.
 - To sync a new table, add it to `SyncedTableName`, `DEVICE_FIELDS` and a new `AppDb` version, and register it on the server (`server/CLAUDE.md`). In that version's `upgrade()`, delete the `cursor` key from `meta`: an older app version skips records of tables it doesn't know while its cursor moves past them, so only a pull from 0 brings them in.
-- `toLocal` in `sync-engine.ts` drops `userId`. A piece that shows other people's records has to keep it, to tell whose they are. Widening what a user may see also needs a cursor change; see "Sync" in `server/CLAUDE.md`.
+- `plays` holds only the user's own plays. Friends' plays arrive in `shared_plays`, read-only, where `isMe` marks the user and `userId`/`loggedBy` the logger. Show plays through `PlaysService.history`, which has both and leaves out hidden ones. Tables in `PULLED_FIELDS` are never written by a feature.
+- Friends' lists are in `friend_entries`, read after each sync with a cursor per friend; they go when the friendship ends. A failure there doesn't fail the sync.
+- Friendships and settling a play logged twice go through the API and need a connection; `failureText` words the error. Hiding a play and "not a duplicate" are `play_marks`, which sync and work offline.
+- Which plays look like duplicates is decided in the pure `plays/duplicates.ts`.
+- Widening what a user may see also needs a cursor change; see "Sync" in `server/CLAUDE.md`.
 - A change the server refuses is undone on the device and kept in `meta` under `rejections` until the user has opened and closed the sync details. `lastError` is only for failed runs; the next successful run clears it.
 - Change lists through `CollectionService`, which keeps owned games off Wishlist. `DetailsLoader` fetches details for listed games the device has no copy of.
 - BoardGameGeek games are cached copies, not synced data: use `GameRepository`.

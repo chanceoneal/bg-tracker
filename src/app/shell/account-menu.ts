@@ -41,7 +41,7 @@ import { PANEL_CLASS, Popover } from './popover';
           routerLink="/guests"
           (click)="popover.close()"
           class="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 hover:bg-gray-50 dark:hover:bg-gray-700/50">
-          <i class="fa-solid fa-user-group w-4 text-center" aria-hidden="true"></i>Guests
+          <i class="fa-solid fa-address-book w-4 text-center" aria-hidden="true"></i>Guests
         </a>
         <app-theme-toggle variant="menu" (click)="popover.close()" />
         <button

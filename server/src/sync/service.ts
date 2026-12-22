@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { playsById, playsOfPhotos, playsWithGuests, shareStatements, sharedPlaysStatement, toSharedPlay } from '../plays/viewers.js';
 import { SYNCED_TABLES, type SyncedTable } from './tables.js';
 
 export type Mutation = {
@@ -49,6 +50,20 @@ async function findOwners(db: D1Database, table: string, ids: string[]): Promise
   return owners;
 }
 
+/** The guests among `ids` that exist, with their links, and the user's friends. */
+async function findLinks(db: D1Database, userId: string, ids: string[]) {
+  const [guests, friends] = await db.batch<Record<string, string | null>>([
+    db
+      .prepare('SELECT id, linked_user_id FROM guests WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))')
+      .bind(userId, JSON.stringify(ids)),
+    db.prepare("SELECT friend_id FROM friend_links WHERE user_id = ? AND status = 'friends' AND deleted = 0").bind(userId),
+  ]);
+  return {
+    linked: new Map(guests!.results.map((r) => [r['id']!, r['linked_user_id'] ?? null])),
+    friends: new Set(friends!.results.map((r) => r['friend_id']!)),
+  };
+}
+
 /**
  * Writes a record with the current sequence number. The owner check at the end holds even if the
  * record was created by someone else after `canWrite` ran. A later table that several people may
@@ -97,6 +112,11 @@ export async function push(db: D1Database, userId: string, mutations: Mutation[]
   const owners = new Map<string, Map<string, { user_id: string }>>();
   for (const [table, ids] of idsByTable) owners.set(table, await findOwners(db, table, ids));
 
+  const guestIds = idsByTable.get('guests') ?? [];
+  const links = guestIds.length > 0 ? await findLinks(db, userId, guestIds) : null;
+  // What the accepted changes touch, to work out who sees those plays once everything is written.
+  const touched = { plays: new Set<string>(), photos: new Set<string>(), guests: new Set<string>() };
+
   const now = new Date().toISOString();
   const statements: D1PreparedStatement[] = [];
   const results: MutationResult[] = [];
@@ -128,6 +148,19 @@ export async function push(db: D1Database, userId: string, mutations: Mutation[]
       results.push(rejected(m.mutationId, 'Not yours'));
       continue;
     }
+    if (table.name === 'guests' && links) {
+      const before = links.linked.get(id) ?? null;
+      const after = m.op === 'upsert' ? (record['linkedUserId'] as string | null) : null;
+      // An unchanged link stays valid after the friendship ends, so the guest can still be renamed.
+      if (after !== null && after !== before && !links.friends.has(after)) {
+        results.push(rejected(m.mutationId, 'You can only link a guest to a friend'));
+        continue;
+      }
+      links.linked.set(id, after);
+      if (after !== before) touched.guests.add(id);
+    }
+    if (table.name === 'plays') touched.plays.add(id);
+    if (table.name === 'play_photos') touched.photos.add(id);
 
     const log = db
       .prepare('INSERT INTO sync_mutations (user_id, mutation_id, applied_at) VALUES (?, ?, ?)')
@@ -153,6 +186,10 @@ export async function push(db: D1Database, userId: string, mutations: Mutation[]
     results.push({ mutationId: m.mutationId, status: 'ok' });
   }
 
+  // Only once everything is written: a play and its guest's link can come in one push, in any order.
+  if (touched.plays.size > 0) statements.push(...shareStatements(db, playsById(userId, [...touched.plays])));
+  if (touched.photos.size > 0) statements.push(...shareStatements(db, playsOfPhotos(userId, [...touched.photos])));
+  if (touched.guests.size > 0) statements.push(...shareStatements(db, playsWithGuests(userId, [...touched.guests])));
   if (statements.length > 0) await db.batch(statements);
   return results;
 }
@@ -189,7 +226,7 @@ export async function pull(
       )
       .bind(...table.visibility.params(userId), since, pageSize + 1);
   });
-  statements.push(db.prepare('SELECT seq FROM sync_seq WHERE id = 1'));
+  statements.push(db.prepare('SELECT seq FROM sync_seq WHERE id = 1'), sharedPlaysStatement(db, userId, since, pageSize + 1));
   const results = await db.batch<Record<string, unknown>>(statements);
 
   const all: { table: string; record: SyncRecord }[] = [];
@@ -211,10 +248,11 @@ export async function pull(
       all.push({ table: table.name, record });
     }
   });
+  for (const row of results[tables.length + 1]!.results) all.push({ table: 'shared_plays', record: toSharedPlay(row) });
   all.sort((a, b) => a.record.updatedSeq - b.record.updatedSeq);
 
   const kept = all.slice(0, pageSize);
-  const changes: Record<string, SyncRecord[]> = Object.fromEntries(tables.map((t) => [t.name, []]));
+  const changes: Record<string, SyncRecord[]> = Object.fromEntries([...tables.map((t) => t.name), 'shared_plays'].map((name) => [name, []]));
   for (const { table, record } of kept) changes[table].push(record);
 
   const currentSeq = (results[tables.length].results[0]?.['seq'] as number | undefined) ?? 0;

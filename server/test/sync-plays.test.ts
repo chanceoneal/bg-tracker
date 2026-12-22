@@ -134,7 +134,7 @@ describe('syncing guests, ratings and photo records', () => {
   it.each([
     ['guests', guest({ name: ' ' }), 'Name is required'],
     ['guests', guest({ name: 'x'.repeat(51) }), 'Name must be at most 50 characters'],
-    ['guests', guest({ linkedUserId: crypto.randomUUID() }), 'linkedUserId must be empty'],
+    ['guests', guest({ linkedUserId: crypto.randomUUID() }), 'You can only link a guest to a friend'],
     ['ratings', rating({ rating: 0 }), 'Rating must be from 1 to 10'],
     ['ratings', rating({ rating: 11 }), 'Rating must be from 1 to 10'],
     ['ratings', rating({ rating: 7.5 }), 'Rating must be a whole number'],

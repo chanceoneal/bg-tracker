@@ -2,6 +2,8 @@ import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 
+import { takeReturnTo } from './return-to';
+
 export interface User {
   id: string;
   email: string;
@@ -72,7 +74,9 @@ export class AuthService {
         this.authenticated.set(true);
         this.sessionExpired.set(false);
         this.submitting.set(false);
-        this.router.navigate(['/play']);
+        const returnTo = takeReturnTo();
+        if (returnTo) this.router.navigateByUrl(returnTo);
+        else this.router.navigate(['/play']);
       },
       error: err => {
         this.authError.set(err.error?.error || err.error?.message || 'Something went wrong, try again');

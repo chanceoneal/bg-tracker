@@ -3,7 +3,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError, firstValueFrom, timeout } from 'rxjs';
 
 import { AuthService } from '../services/auth.service';
-import { AppDb, DEVICE_FIELDS, OutboxEntry, Rejection, SERVER_FIELDS, SyncedTableName } from './app-db';
+import { FriendEntry } from '../friends/friends.types';
+import { AppDb, DEVICE_FIELDS, OutboxEntry, PULLED_FIELDS, PulledTableName, Rejection, SERVER_FIELDS, SyncedTableName } from './app-db';
 import { DbService } from './db.service';
 import { liveSignal } from './live-signal';
 import { NetworkService } from './network.service';
@@ -16,12 +17,18 @@ type PushResponse = { results: PushResult[] };
 type SyncRecord = { id: string; deleted: boolean; createdAt: string; updatedAt: string } & Record<string, unknown>;
 type PullResponse = { changes: Record<string, SyncRecord[]>; cursor: number; hasMore: boolean };
 
+type FriendsResponse = {
+  friends: Record<string, { changes: (Omit<FriendEntry, 'friendId'> & { deleted: boolean })[]; cursor: number; hasMore: boolean }>;
+};
+
 const LOCK_NAME = 'bg-tracker-sync';
 const PUSH_BATCH = 100;
 /** A request without an answer for this long counts as a lost connection; waiting on would hold the lock. */
 const ANSWER_MS = 30_000;
 const BACKOFF_MS = [5000, 15000, 60000, 300000];
 const SYNCED_TABLES = Object.keys(DEVICE_FIELDS) as SyncedTableName[];
+
+const PULLED_TABLES = Object.keys(PULLED_FIELDS) as PulledTableName[];
 
 /** The run stopped because the API answered 401; the user has to log in again. */
 class SessionExpired extends Error {}
@@ -219,6 +226,7 @@ export class SyncEngine {
       this.running.set(true);
       await this.push(db, scope);
       await this.pull(db, scope);
+      await this.pullFriendLists(db, scope);
       this.checkLive(scope);
       await db.transaction('rw', db.meta, async () => {
         await db.meta.put({ key: 'lastSyncAt', value: new Date().toISOString() });
@@ -287,7 +295,15 @@ export class SyncEngine {
       );
       this.checkLive(scope);
       // The outbox check and the write share a transaction with SyncStore's writes, so a local edit can't slip between them.
-      await db.transaction('rw', [...syncedTables(db), db.outbox, db.meta], async () => {
+      const pulled = PULLED_TABLES.map(name => db.table(name));
+      await db.transaction('rw', [...syncedTables(db), ...pulled, db.photoBlobs, db.outbox, db.meta], async () => {
+        for (const table of PULLED_TABLES) {
+          for (const record of page.changes[table] ?? []) {
+            if (table === 'shared_plays') await dropSharedPhotos(db, record);
+            if (record.deleted) await db.table(table).delete(record.id);
+            else await db.table(table).put(pick(record, PULLED_FIELDS[table]));
+          }
+        }
         for (const table of SYNCED_TABLES) {
           for (const record of page.changes[table] ?? []) {
             if (await hasPendingChange(db, table, record.id)) continue;
@@ -299,6 +315,45 @@ export class SyncEngine {
       });
       cursor = page.cursor;
       hasMore = page.hasMore;
+    }
+  }
+
+  /**
+   * Reads friends' lists, each from its own cursor, and drops those of anyone no longer a friend.
+   * A failure is left for the next run: the user's own data has synced.
+   */
+  private async pullFriendLists(db: AppDb, scope: RunScope): Promise<void> {
+    try {
+      for (let more = true; more; ) {
+        this.checkLive(scope);
+        const friends = new Set((await db.friend_links.toArray()).filter(l => l.status === 'friends').map(l => l.friendId));
+        const cursors = await db.transaction('rw', [db.friend_entries, db.meta], async () => {
+          const known = await readFriendCursors(db);
+          const current = Object.fromEntries(Object.entries(known).filter(([id]) => friends.has(id)));
+          if (Object.keys(current).length < Object.keys(known).length) {
+            await db.friend_entries.filter(entry => !friends.has(entry.friendId)).delete();
+            await db.meta.put({ key: 'friendCursors', value: current });
+          }
+          return current;
+        });
+        if (friends.size === 0) return;
+        const page = await firstValueFrom(
+          this.http.post<FriendsResponse>('/api/friends/collections', { cursors }).pipe(timeout(ANSWER_MS)),
+        );
+        this.checkLive(scope);
+        await db.transaction('rw', [db.friend_entries, db.meta], async () => {
+          for (const [friendId, { changes }] of Object.entries(page.friends)) {
+            await db.friend_entries.bulkDelete(changes.filter(c => c.deleted).map(c => c.id));
+            await db.friend_entries.bulkPut(changes.filter(c => !c.deleted).map(({ deleted: _, ...entry }) => ({ ...entry, friendId })));
+          }
+          const read = Object.fromEntries(Object.entries(page.friends).map(([id, { cursor }]) => [id, cursor]));
+          await db.meta.put({ key: 'friendCursors', value: { ...cursors, ...read } });
+        });
+        more = Object.values(page.friends).some(friend => friend.hasMore);
+      }
+    } catch (err) {
+      if (err instanceof RunAbandoned) throw err;
+      console.error('Reading friends’ lists failed', err);
     }
   }
 
@@ -345,9 +400,25 @@ async function hasPendingChange(db: AppDb, table: SyncedTableName, recordId: str
 
 /** Keeps the fields the device stores; drops server bookkeeping (userId, updatedSeq, deleted). */
 function toLocal(table: SyncedTableName, record: SyncRecord): Record<string, unknown> {
-  const local: Record<string, unknown> = {};
-  for (const field of [...DEVICE_FIELDS[table], ...(SERVER_FIELDS[table] ?? []), 'createdAt', 'updatedAt']) local[field] = record[field];
-  return local;
+  return pick(record, [...DEVICE_FIELDS[table], ...(SERVER_FIELDS[table] ?? [])]);
+}
+
+/** These fields and the record's dates; a field the server leaves out becomes null. */
+function pick(record: SyncRecord, fields: string[]): Record<string, unknown> {
+  return Object.fromEntries([...fields, 'createdAt', 'updatedAt'].map(field => [field, record[field] ?? null]));
+}
+
+/** Deletes the device's copies of photos a shared play had and no longer has, all of them once it is gone. */
+async function dropSharedPhotos(db: AppDb, record: SyncRecord): Promise<void> {
+  const before = await db.shared_plays.get(record.id);
+  if (!before) return;
+  const kept = new Set(record.deleted ? [] : (record['photos'] as { id: string }[]).map(photo => photo.id));
+  await db.photoBlobs.bulkDelete(before.photos.map(photo => photo.id).filter(id => !kept.has(id)));
+}
+
+async function readFriendCursors(db: AppDb): Promise<Record<string, number>> {
+  const value = (await db.meta.get('friendCursors'))?.value;
+  return value && typeof value === 'object' ? (value as Record<string, number>) : {};
 }
 
 /** No answer came: the connection is gone or too poor, which isn't a problem to report. */

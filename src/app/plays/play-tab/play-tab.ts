@@ -37,6 +37,15 @@ import { ui } from '../ui';
         <i class="fa-solid fa-plus" aria-hidden="true"></i>Log a play
       </a>
 
+      @for (pair of plays.duplicates().slice(0, 3); track pair.theirs.id + (pair.mine ?? pair.other)!.id) {
+        <a [routerLink]="['/plays/compare', (pair.mine ?? pair.other)!.id, pair.theirs.id]"
+          class="mt-3 flex min-h-12 items-center gap-2.5 rounded-[10px] bg-amber-100 px-3 py-2 text-[13px] text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
+          <i class="fa-solid fa-clone" aria-hidden="true"></i>
+          <span class="min-w-0 flex-1 wrap-anywhere">{{ pair.mine ? 'You' : pair.other!.loggedBy }} and {{ pair.theirs.loggedBy }} both logged {{ pair.theirs.gameName }}</span>
+          <b class="underline">Compare</b>
+        </a>
+      }
+
       @if (plays.recentGames().length > 0) {
         <h2 [class]="ui.heading">Played recently</h2>
         <ul [class]="ui.card" class="nav:grid nav:grid-cols-2">
@@ -64,6 +73,9 @@ import { ui } from '../ui';
                 <span class="min-w-0 flex-1">
                   <span class="block font-semibold wrap-anywhere">{{ play.gameName }}</span>
                   <span class="block text-[13px]" [class]="ui.muted">{{ date(play.playedOn) }} · {{ result(play) ?? names(play) }}</span>
+                  @if (play.loggedBy) {
+                    <span class="block text-[13px]" [class]="ui.muted">Logged by {{ play.loggedBy }}</span>
+                  }
                 </span>
               </a>
             </li>
@@ -84,6 +96,9 @@ import { ui } from '../ui';
                 <td class="border-t border-gray-200 px-3.5 py-2.5 whitespace-nowrap dark:border-gray-700">{{ date(play.playedOn) }}</td>
                 <td class="border-t border-gray-200 px-3.5 py-2.5 dark:border-gray-700">
                   <a [routerLink]="['/plays', play.id]" class="font-semibold text-blue-600 dark:text-blue-400">{{ play.gameName }}</a>
+                  @if (play.loggedBy) {
+                    <span class="block text-[13px]" [class]="ui.muted">Logged by {{ play.loggedBy }}</span>
+                  }
                 </td>
                 <td class="border-t border-gray-200 px-3.5 py-2.5 dark:border-gray-700">{{ names(play) }}</td>
                 <td class="border-t border-gray-200 px-3.5 py-2.5 dark:border-gray-700">{{ result(play) ?? '—' }}</td>

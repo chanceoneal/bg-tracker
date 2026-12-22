@@ -17,8 +17,10 @@ export type Pause = { start: string; end: string | null };
 export type PlayPlayer = {
   /** Unique within the play, so scores stay attached when the list changes. */
   id: string;
+  /** A friend's account. Missing on plays saved before the app had friends. */
+  userId?: string | null;
   guestId: string | null;
-  /** The user who logged the play. */
+  /** The user themselves: who logged it on their own plays, and the viewer on a shared one. */
   isMe: boolean;
   /** Copied when the player is added, so renaming a guest leaves old plays alone. */
   name: string;
@@ -48,7 +50,27 @@ export type Play = {
   updatedAt: string;
 };
 
-export type Guest = { id: string; name: string; linkedUserId: null; createdAt?: string; updatedAt: string };
+/** A photo of a play someone else logged; it comes with the play. */
+export type SharedPhoto = Omit<PlayPhoto, 'playId' | 'updatedAt'>;
+
+/** A finished play a friend logged with the user in it. Read-only, and never has notes or a placeholder. */
+export type SharedPlay = Play & { userId: string; loggedBy: string; photos: SharedPhoto[] };
+
+/** The user's own play, or a shared one, which names its logger. */
+export type HistoryPlay = Play & { userId?: string; loggedBy?: string };
+
+export type PlayMark = {
+  id: string;
+  kind: 'hidden' | 'not_duplicate';
+  playId: string;
+  /** The second play of `not_duplicate`. */
+  otherPlayId: string | null;
+  createdAt?: string;
+  updatedAt: string;
+};
+
+/** `linkedUserId` is the friend this guest turned out to be. */
+export type Guest = { id: string; name: string; linkedUserId: string | null; createdAt?: string; updatedAt: string };
 
 /** One per user and game. */
 export type Rating = { id: string; bggId: number; rating: number; ratedAt: string; createdAt?: string; updatedAt: string };
