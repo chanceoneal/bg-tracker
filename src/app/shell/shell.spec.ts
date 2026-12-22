@@ -92,8 +92,10 @@ describe('ShellComponent', () => {
     expect(tabs.map(tab => [tab.textContent!.trim(), tab.getAttribute('href'), tab.getAttribute('aria-current')])).toEqual([
       ['Games', '/games', 'page'],
       ['Collection', '/collection', null],
+      ['Play', '/play', null],
       ['Games', '/games', 'page'],
       ['Collection', '/collection', null],
+      ['Play', '/play', null],
     ]);
     expect(el.querySelector('main router-outlet')).not.toBeNull();
     expect(el.querySelector('main')!.textContent).toContain('page content');

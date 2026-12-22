@@ -1,0 +1,129 @@
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+
+import { GameThumbComponent } from '../game-thumb';
+import { Clock } from '../clock';
+import { playerNames, resultText, runningText, shortDate } from '../play-summary';
+import { PlaysService, RecentGame } from '../plays.service';
+import { ui } from '../ui';
+
+/** `/play`, the home screen: plays in progress, starting a play, and recent plays. */
+@Component({
+  selector: 'app-play-tab',
+  imports: [RouterLink, GameThumbComponent],
+  template: `
+    <div class="nav:max-w-[900px]">
+      @if (plays.inProgress().length > 0) {
+        <h2 [class]="ui.heading">In progress</h2>
+        <ul [class]="ui.card">
+          @for (play of plays.inProgress(); track play.id) {
+            <li class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
+              <a [routerLink]="['/play', play.id]" class="flex min-h-14 items-center gap-3 px-3.5 py-2">
+                <app-game-thumb [bggId]="play.bggId" />
+                <span class="min-w-0 flex-1">
+                  <span class="block font-semibold wrap-anywhere">{{ play.gameName }}</span>
+                  <span class="block text-[13px]" [class]="ui.muted">{{ names(play) }}</span>
+                </span>
+                <span class="flex-none text-right text-[13px] font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                  {{ running(play) }}
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+
+      <a routerLink="/play/new" [class]="ui.primary" class="mt-4">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>Log a play
+      </a>
+
+      @if (plays.recentGames().length > 0) {
+        <h2 [class]="ui.heading">Played recently</h2>
+        <ul [class]="ui.card" class="nav:grid nav:grid-cols-2">
+          @for (game of plays.recentGames(); track game.bggId ?? game.placeholderId) {
+            <li class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
+              <button type="button" class="flex min-h-14 w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left"
+                [attr.aria-label]="'Log a play of ' + game.gameName" (click)="start(game)">
+                <app-game-thumb [bggId]="game.bggId" />
+                <span class="min-w-0 flex-1 font-semibold wrap-anywhere">{{ game.gameName }}</span>
+                <i class="fa-solid fa-play text-blue-600 dark:text-blue-400" aria-hidden="true"></i>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+
+      <h2 [class]="ui.heading">Recent plays</h2>
+      @if (plays.recent().length > 0) {
+        <!-- A list on phones, a table from the side menu's width up. -->
+        <ul [class]="ui.card" class="nav:hidden">
+          @for (play of plays.recent(); track play.id) {
+            <li class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
+              <a [routerLink]="['/plays', play.id]" class="flex min-h-14 items-center gap-3 px-3.5 py-2">
+                <app-game-thumb [bggId]="play.bggId" />
+                <span class="min-w-0 flex-1">
+                  <span class="block font-semibold wrap-anywhere">{{ play.gameName }}</span>
+                  <span class="block text-[13px]" [class]="ui.muted">{{ date(play.playedOn) }} · {{ result(play) ?? names(play) }}</span>
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+        <table [class]="ui.card" class="hidden w-full border-separate border-spacing-0 text-left nav:table">
+          <thead>
+            <tr class="text-[13px]" [class]="ui.muted">
+              <th class="px-3.5 py-2.5 font-semibold">Date</th>
+              <th class="px-3.5 py-2.5 font-semibold">Game</th>
+              <th class="px-3.5 py-2.5 font-semibold">Players</th>
+              <th class="px-3.5 py-2.5 font-semibold">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (play of plays.recent(); track play.id) {
+              <tr class="border-t border-gray-200 dark:border-gray-700">
+                <td class="border-t border-gray-200 px-3.5 py-2.5 whitespace-nowrap dark:border-gray-700">{{ date(play.playedOn) }}</td>
+                <td class="border-t border-gray-200 px-3.5 py-2.5 dark:border-gray-700">
+                  <a [routerLink]="['/plays', play.id]" class="font-semibold text-blue-600 dark:text-blue-400">{{ play.gameName }}</a>
+                </td>
+                <td class="border-t border-gray-200 px-3.5 py-2.5 dark:border-gray-700">{{ names(play) }}</td>
+                <td class="border-t border-gray-200 px-3.5 py-2.5 dark:border-gray-700">{{ result(play) ?? '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="rounded-[14px] border border-dashed px-4 py-6 text-center text-[13px] border-gray-300 dark:border-gray-700" [class]="ui.muted">
+          No plays yet. Log one when you next play.
+        </p>
+      }
+      @if (error()) {
+        <p [class]="ui.error" role="alert">{{ error() }}</p>
+      }
+    </div>
+  `,
+})
+export class PlayTabComponent {
+  protected readonly plays = inject(PlaysService);
+  private readonly router = inject(Router);
+  protected readonly ui = ui;
+  protected readonly now = inject(Clock).now();
+  protected readonly error = signal('');
+
+  protected names = playerNames;
+  protected result = resultText;
+  protected date = shortDate;
+  protected running(play: Parameters<typeof runningText>[0]): string {
+    return runningText(play, this.now());
+  }
+
+  protected async start(game: RecentGame): Promise<void> {
+    this.error.set('');
+    try {
+      const target = game.bggId !== null ? { bggId: game.bggId } : { placeholderId: game.placeholderId! };
+      const id = await this.plays.start(target, game.gameName);
+      await this.router.navigate(['/play', id]);
+    } catch {
+      this.error.set('The play couldn’t be started. Try again.');
+    }
+  }
+}

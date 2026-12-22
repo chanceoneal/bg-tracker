@@ -26,7 +26,7 @@ describe('liveSignal', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }, { path: 'login', component: Blank }])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }, { path: 'play', component: Blank }, { path: 'login', component: Blank }])],
     });
     dbs = TestBed.inject(DbService);
   });

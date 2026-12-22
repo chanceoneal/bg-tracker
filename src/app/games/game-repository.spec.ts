@@ -64,7 +64,7 @@ describe('GameRepository', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'games', component: Blank }, { path: 'login', component: Blank }]),
+        provideRouter([{ path: 'games', component: Blank }, { path: 'play', component: Blank }, { path: 'login', component: Blank }]),
         { provide: SYNC_SCHEDULER, useValue: { schedule: () => {} } },
         { provide: NetworkService, useValue: { online } },
       ],

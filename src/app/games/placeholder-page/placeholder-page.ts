@@ -19,6 +19,7 @@ import { map } from 'rxjs';
 
 import { PlaceholderGame } from '../game.types';
 import { Placeholders } from '../placeholders';
+import { LogPlayButtonComponent } from '../../plays/log-play-button';
 
 /** The server rejects longer names, and the change would be lost at sync. */
 const MAX_NAME = 100;
@@ -26,7 +27,7 @@ const MAX_NAME = 100;
 /** `/games/p/:id`: a game typed in offline, until it is matched to the real one. */
 @Component({
   selector: 'app-placeholder-page',
-  imports: [RouterLink],
+  imports: [RouterLink, LogPlayButtonComponent],
   host: { class: 'block' },
   templateUrl: './placeholder-page.html',
 })

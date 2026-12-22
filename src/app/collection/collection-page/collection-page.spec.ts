@@ -37,7 +37,7 @@ describe('CollectionPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
-          { path: 'games', component: Blank },
+          { path: 'games', component: Blank }, { path: 'play', component: Blank },
           { path: 'collection', component: CollectionPageComponent },
         ]),
         { provide: DetailsLoader, useValue: { progress } },

@@ -41,7 +41,9 @@ export class LogoutService {
   private async warning(): Promise<string | null> {
     let pending: number;
     try {
-      pending = (await answered(this.dbs.db()?.outbox.count())) ?? 0;
+      const db = this.dbs.db();
+      // A photo the server hasn't received is lost with the database too.
+      pending = (await answered(db ? Promise.all([db.outbox.count(), db.photoUploads.count()]).then(([a, b]) => a + b) : undefined)) ?? 0;
     } catch {
       return "Changes that haven't synced may be lost.";
     }

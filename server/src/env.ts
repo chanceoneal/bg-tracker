@@ -6,6 +6,8 @@ export type Env = {
   AUTH_LIMITER: RateLimit;
   GAMES_LIMITER: RateLimit;
   COLLECTION_LIMITER: RateLimit;
+  PHOTOS_LIMITER: RateLimit;
+  PHOTOS: R2Bucket;
   JWT_SECRET?: string;
   JWT_EXPIRES_IN?: string;
   BGG_TOKEN?: string;

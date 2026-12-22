@@ -37,6 +37,8 @@ export const routes: Routes = [
         title: 'Game',
         data: { back: '/games' },
       },
+      // Any other address under /games, such as one with no game ID, opens the games screen.
+      { path: 'games/**', redirectTo: '/games' },
       {
         path: 'collection',
         loadComponent: () => import('./collection/collection-page/collection-page').then(m => m.CollectionPageComponent),
@@ -48,10 +50,38 @@ export const routes: Routes = [
         title: 'Import',
         data: { back: '/collection' },
       },
+      {
+        path: 'play',
+        loadComponent: () => import('./plays/play-tab/play-tab').then(m => m.PlayTabComponent),
+        title: 'Play',
+      },
+      {
+        path: 'play/new',
+        loadComponent: () => import('./plays/choose-game/choose-game').then(m => m.ChooseGameComponent),
+        title: 'Log a play',
+        data: { back: '/play' },
+      },
+      {
+        path: 'play/:id',
+        loadComponent: () => import('./plays/play-flow/play-flow').then(m => m.PlayFlowComponent),
+        title: 'Play',
+        data: { back: '/play' },
+      },
+      {
+        path: 'plays/:id',
+        loadComponent: () => import('./plays/play-page/play-page').then(m => m.PlayPageComponent),
+        title: 'Play',
+        data: { back: '/play' },
+      },
+      {
+        path: 'guests',
+        loadComponent: () => import('./plays/guests-page/guests-page').then(m => m.GuestsPageComponent),
+        title: 'Guests',
+      },
       // In here, because the frame's own empty path would otherwise match '/' first.
-      { path: '', redirectTo: '/games', pathMatch: 'full' },
+      { path: '', redirectTo: '/play', pathMatch: 'full' },
     ],
   },
-  { path: 'home', redirectTo: '/games', pathMatch: 'full' },
-  { path: '**', redirectTo: '/games' }
+  { path: 'home', redirectTo: '/play', pathMatch: 'full' },
+  { path: '**', redirectTo: '/play' }
 ];

@@ -30,7 +30,7 @@ describe('SyncEngine', () => {
     localStorage.clear();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }])],
+      providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }, { path: 'play', component: Blank }])],
     });
     auth = TestBed.inject(AuthService);
     dbs = TestBed.inject(DbService);
@@ -399,6 +399,23 @@ describe('SyncEngine', () => {
       createdAt: '2026-12-01T00:00:00.000Z',
       updatedAt: '2026-12-02T00:00:00.000Z',
     });
+  });
+
+  it("keeps a photo record's server fields from a pull and never sends them", async () => {
+    const run = engine.runNow();
+    const record = {
+      id: 'f1', playId: 'p1', width: 2000, height: 1500, bytes: 4, takenAt: 't', uploaded: 1,
+      userId: 'A', updatedSeq: 3, deleted: false, createdAt: 'c', updatedAt: 'u',
+    };
+    (await nextRequest(PULL)).flush({ changes: { play_photos: [record] }, cursor: 3, hasMore: false });
+    await run;
+
+    const db = dbs.current();
+    expect(await db.play_photos.get('f1')).toEqual({
+      id: 'f1', playId: 'p1', width: 2000, height: 1500, bytes: 4, takenAt: 't', uploaded: 1, createdAt: 'c', updatedAt: 'u',
+    });
+    await store.upsert('play_photos', { ...(await db.play_photos.get('f1'))!, width: 1000 });
+    expect((await db.outbox.toArray())[0].record).toEqual({ id: 'f1', playId: 'p1', width: 1000, height: 1500, bytes: 4, takenAt: 't' });
   });
 
   it('removes a local record when a tombstone arrives', async () => {

@@ -2,13 +2,29 @@ import Dexie, { Table } from 'dexie';
 
 import { CollectionEntry } from '../collection/collection.types';
 import { Game, PlaceholderGame } from '../games/game.types';
+import { Guest, Play, PlayPhoto, Rating } from '../plays/play.types';
 
-export type SyncedTableName = 'placeholder_games' | 'collection_entries';
+export type SyncedTableName = 'placeholder_games' | 'collection_entries' | 'plays' | 'guests' | 'ratings' | 'play_photos';
 /** The fields the server accepts per synced table; local-only fields stay out of the outbox. */
 export const DEVICE_FIELDS: Record<SyncedTableName, string[]> = {
   placeholder_games: ['id', 'name', 'matchedBggId'],
   collection_entries: ['id', 'bggId', 'list', 'name', 'kind'],
+  plays: [
+    'id', 'status', 'bggId', 'placeholderId', 'gameName', 'playedOn', 'setupStartedAt', 'gameStartedAt',
+    'endedAt', 'pauses', 'scoring', 'coopResult', 'players', 'notes',
+  ],
+  guests: ['id', 'name', 'linkedUserId'],
+  ratings: ['id', 'bggId', 'rating', 'ratedAt'],
+  play_photos: ['id', 'playId', 'width', 'height', 'bytes', 'takenAt'],
 };
+/** Fields only the server sets: kept from a pull, never sent. */
+export const SERVER_FIELDS: Partial<Record<SyncedTableName, string[]>> = {
+  play_photos: ['uploaded'],
+};
+/** A photo's shrunk image, kept on the device. */
+export type PhotoBlob = { id: string; blob: Blob };
+/** A photo whose image the server doesn't have yet. */
+export type PhotoUpload = { id: string; addedAt: number; attempts: number };
 export type CachedGame = Game & { cachedAt: number };
 export type RecentGame = { bggId: number; viewedAt: number };
 export type OutboxEntry = {
@@ -31,6 +47,12 @@ export class AppDb extends Dexie {
   recentGames!: Table<RecentGame, number>;
   placeholder_games!: Table<PlaceholderGame, string>;
   collection_entries!: Table<CollectionEntry, string>;
+  plays!: Table<Play, string>;
+  guests!: Table<Guest, string>;
+  ratings!: Table<Rating, string>;
+  play_photos!: Table<PlayPhoto, string>;
+  photoBlobs!: Table<PhotoBlob, string>;
+  photoUploads!: Table<PhotoUpload, string>;
   outbox!: Table<OutboxEntry, number>;
   meta!: Table<MetaEntry, string>;
 
@@ -46,6 +68,16 @@ export class AppDb extends Dexie {
     this.version(2)
       .stores({ collection_entries: 'id, bggId, list' })
       // The old version skipped entries while its cursor moved past them, so pull from the start.
+      .upgrade(tx => tx.table('meta').delete('cursor'));
+    this.version(3)
+      .stores({
+        plays: 'id, status, playedOn, bggId, placeholderId, createdAt',
+        guests: 'id, name',
+        ratings: 'id, bggId',
+        play_photos: 'id, playId',
+        photoBlobs: 'id',
+        photoUploads: 'id, addedAt',
+      })
       .upgrade(tx => tx.table('meta').delete('cursor'));
   }
 }

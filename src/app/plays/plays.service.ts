@@ -1,0 +1,182 @@
+import { Injectable, Signal, computed, inject } from '@angular/core';
+
+import { AuthService } from '../services/auth.service';
+import { AppDb } from '../sync/app-db';
+import { DbService } from '../sync/db.service';
+import { liveSignal } from '../sync/live-signal';
+import { Change, SyncStore } from '../sync/sync-store';
+import { Play, PlayPlayer } from './play.types';
+import { playedOnFor } from './play-times';
+import { RatingsService } from './ratings.service';
+
+/** The game a play is of: a BoardGameGeek game or a placeholder. */
+export type PlayGame = { bggId: number; placeholderId?: undefined } | { placeholderId: string; bggId?: undefined };
+export type RecentGame = { bggId: number | null; placeholderId: string | null; gameName: string };
+
+const RECENT_PLAYS = 20;
+const RECENT_GAMES = 8;
+
+const newest = (a: Play, b: Play) =>
+  b.playedOn.localeCompare(a.playedOn) || (b.createdAt ?? b.updatedAt).localeCompare(a.createdAt ?? a.updatedAt);
+
+/** Logging plays: every write goes through SyncStore, in one transaction with what it read. */
+@Injectable({ providedIn: 'root' })
+export class PlaysService {
+  private readonly auth = inject(AuthService);
+  private readonly dbs = inject(DbService);
+  private readonly store = inject(SyncStore);
+  private readonly ratings = inject(RatingsService);
+
+  /** `undefined` while loading. */
+  readonly plays = liveSignal<Play[] | undefined>(db => db.plays.toArray(), undefined);
+  /** Running plays, newest first. */
+  readonly inProgress = computed(() =>
+    (this.plays() ?? [])
+      .filter(p => p.status === 'in_progress')
+      .sort((a, b) => (b.createdAt ?? b.updatedAt).localeCompare(a.createdAt ?? a.updatedAt)),
+  );
+  readonly finished = computed(() => (this.plays() ?? []).filter(p => p.status === 'finished').sort(newest));
+  readonly recent = computed(() => this.finished().slice(0, RECENT_PLAYS));
+  /** The games of the latest finished plays, each once. */
+  readonly recentGames = computed<RecentGame[]>(() => {
+    const seen = new Set<string>();
+    const games: RecentGame[] = [];
+    for (const { bggId, placeholderId, gameName } of this.finished()) {
+      const key = bggId !== null ? `g${bggId}` : `p${placeholderId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      games.push({ bggId, placeholderId, gameName });
+      if (games.length === RECENT_GAMES) break;
+    }
+    return games;
+  });
+
+  /** `undefined` while loading, `null` when the device has no such play. Call in an injection context. */
+  play(id: Signal<string> | string): Signal<Play | null | undefined> {
+    const key = typeof id === 'string' ? () => id : id;
+    const all = this.plays;
+    return computed(() => {
+      const plays = all();
+      return plays === undefined ? undefined : (plays.find(p => p.id === key()) ?? null);
+    });
+  }
+
+  /**
+   * Creates a play in progress, so it survives a restart from the first tap. Players start as those
+   * of the user's last play, or just the user; scoring as the last finished play of this game.
+   */
+  async start(game: PlayGame, gameName: string): Promise<string> {
+    const db = this.dbs.current();
+    const user = this.auth.user()!;
+    const now = new Date();
+    const id = crypto.randomUUID();
+    await db.transaction('rw', [db.plays, db.outbox], async () => {
+      const all = await db.plays.toArray();
+      const last = all.reduce<Play | null>((a, b) => (!a || (b.createdAt ?? '') > (a.createdAt ?? '') ? b : a), null);
+      const sameGame = all
+        .filter(p => p.status === 'finished' && (game.bggId !== undefined ? p.bggId === game.bggId : p.placeholderId === game.placeholderId))
+        .sort(newest)[0];
+      const me: PlayPlayer = { id: '', guestId: null, isMe: true, name: user.username, score: null, team: null, won: false };
+      const players = (last?.players.length ? last.players : [me]).map(p => ({
+        ...p,
+        id: crypto.randomUUID(),
+        name: p.isMe ? user.username : p.name,
+        score: null,
+        team: null,
+        won: false,
+      }));
+      const record: Play = {
+        id,
+        status: 'in_progress',
+        bggId: game.bggId ?? null,
+        placeholderId: game.placeholderId ?? null,
+        gameName,
+        playedOn: playedOnFor(now),
+        setupStartedAt: null,
+        gameStartedAt: null,
+        endedAt: null,
+        pauses: [],
+        scoring: sameGame?.scoring ?? 'highest',
+        coopResult: null,
+        players,
+        notes: null,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      };
+      await this.save(db, [{ op: 'upsert', table: 'plays', record }]);
+    });
+    return id;
+  }
+
+  /** Changes a play from what is stored now, so two quick taps don't lose one. */
+  async update(id: string, change: (play: Play) => Play): Promise<void> {
+    const db = this.dbs.current();
+    await db.transaction('rw', [db.plays, db.outbox], async () => {
+      const play = await this.read(db, id);
+      const next = change(play);
+      if (next !== play) await this.save(db, [{ op: 'upsert', table: 'plays', record: next }]);
+    });
+  }
+
+  /**
+   * Finishes a play and saves the rating with it, all or nothing. `rating` is for BoardGameGeek
+   * games only; a value equal to the stored one writes nothing to ratings.
+   */
+  async finish(id: string, change: (play: Play) => Play, rating: { bggId: number; value: number | null } | null): Promise<void> {
+    const db = this.dbs.current();
+    const ratingId = rating ? await this.ratings.idFor(rating.bggId) : null;
+    await db.transaction('rw', [db.plays, db.ratings, db.outbox], async () => {
+      const play = change(await this.read(db, id));
+      const changes: Change[] = [{ op: 'upsert', table: 'plays', record: { ...play, status: 'finished' } }];
+      if (rating && ratingId) {
+        const ratingChange = await this.ratings.change(db, ratingId, rating.bggId, rating.value);
+        if (ratingChange) changes.push(ratingChange);
+      }
+      await this.save(db, changes);
+    });
+  }
+
+  /** The quickest log: game and players, no times, no scores. */
+  saveQuick(id: string): Promise<void> {
+    return this.finish(
+      id,
+      play => ({
+        ...play,
+        setupStartedAt: null,
+        gameStartedAt: null,
+        endedAt: null,
+        pauses: [],
+        scoring: 'none',
+        coopResult: null,
+        players: play.players.map(p => ({ ...p, score: null, team: null, won: false })),
+      }),
+      null,
+    );
+  }
+
+  /** Deletes a play with its photos, kept or waiting to upload. Guests and ratings stay. */
+  async delete(id: string): Promise<void> {
+    const db = this.dbs.current();
+    await db.transaction('rw', [db.plays, db.play_photos, db.photoBlobs, db.photoUploads, db.outbox], async () => {
+      const photoIds = (await db.play_photos.where('playId').equals(id).toArray()).map(p => p.id);
+      await db.photoBlobs.bulkDelete(photoIds);
+      await db.photoUploads.bulkDelete(photoIds);
+      await this.save(db, [
+        ...photoIds.map((photoId): Change => ({ op: 'remove', table: 'play_photos', id: photoId })),
+        { op: 'remove', table: 'plays', id },
+      ]);
+    });
+  }
+
+  private async read(db: AppDb, id: string): Promise<Play> {
+    const play = await db.plays.get(id);
+    if (!play) throw new Error(`Play ${id} not found`);
+    return play;
+  }
+
+  private save(db: AppDb, changes: Change[]): Promise<void> {
+    // apply reads the current database synchronously when called, so this check leaves no gap.
+    if (this.dbs.db() !== db) throw new Error('The user changed while saving');
+    return this.store.apply(changes);
+  }
+}

@@ -70,6 +70,14 @@ describe('LogoutService', () => {
     expect(auth.user()).not.toBeNull();
   });
 
+  it('counts photos the server has not received', async () => {
+    await queue(1);
+    await dbs.current().photoUploads.bulkAdd([{ id: 'f1', addedAt: 1, attempts: 0 }, { id: 'f2', addedAt: 2, attempts: 0 }]);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await logout.logout();
+    expect(confirm).toHaveBeenCalledWith("3 changes haven't synced and will be lost.");
+  });
+
   it('uses the singular for one pending change', async () => {
     await queue(1);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);

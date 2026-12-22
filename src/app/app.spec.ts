@@ -61,14 +61,21 @@ describe('App', () => {
     });
   }
 
-  for (const url of ['/', '/home', '/nowhere', '/games']) {
-    it(`opens ${url} as Games inside the frame when logged in`, async () => {
+  for (const url of ['/', '/home', '/nowhere', '/play']) {
+    it(`opens ${url} as Play inside the frame when logged in`, async () => {
       authenticated.set(true);
       const el = await open(url);
-      expect(TestBed.inject(Router).url).toBe('/games');
-      expect(el.querySelector('app-shell main app-search')).not.toBeNull();
+      expect(TestBed.inject(Router).url).toBe('/play');
+      expect(el.querySelector('app-shell main app-play-tab')).not.toBeNull();
     });
   }
+
+  it('opens /games as Games inside the frame when logged in', async () => {
+    authenticated.set(true);
+    const el = await open('/games');
+    expect(TestBed.inject(Router).url).toBe('/games');
+    expect(el.querySelector('app-shell main app-search')).not.toBeNull();
+  });
 
   it('opens a game inside the frame, with Games as the current tab', async () => {
     authenticated.set(true);

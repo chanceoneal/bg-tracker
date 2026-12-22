@@ -33,7 +33,7 @@ describe('DetailsLoader', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'games', component: Blank }]),
+        provideRouter([{ path: 'games', component: Blank }, { path: 'play', component: Blank }]),
         { provide: NetworkService, useValue: { online } },
       ],
     });
