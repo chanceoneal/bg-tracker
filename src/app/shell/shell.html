@@ -18,6 +18,11 @@
           class="flex min-h-11 flex-none items-center gap-3 rounded-[10px] px-2.5"
           [class]="active.isActive ? '' : 'text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700/50'">
           <i class="fa-solid w-[22px] text-center text-lg" [class]="tab.icon" aria-hidden="true"></i>{{ tab.label }}
+          @if (waiting(tab.path); as count) {
+            <span class="ml-auto min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[11px] leading-5 font-bold text-white">
+              {{ count }}<span class="sr-only"> waiting</span>
+            </span>
+          }
         </a>
       }
     </nav>
@@ -87,9 +92,14 @@
           routerLinkActive="text-blue-600 dark:text-blue-400"
           #active="routerLinkActive"
           ariaCurrentWhenActive="page"
-          class="flex min-h-12 flex-1 flex-col items-center justify-center gap-1 text-[11px]"
+          class="relative flex min-h-12 flex-1 flex-col items-center justify-center gap-1 text-[11px]"
           [class]="active.isActive ? '' : 'text-gray-500 dark:text-gray-400'">
           <i class="fa-solid text-xl leading-none" [class]="tab.icon" aria-hidden="true"></i>{{ tab.label }}
+          @if (waiting(tab.path); as count) {
+            <span class="absolute top-0 left-1/2 ml-1 min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[11px] leading-5 font-bold text-white">
+              {{ count }}<span class="sr-only"> waiting</span>
+            </span>
+          }
         </a>
       }
     </nav>

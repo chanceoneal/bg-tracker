@@ -1,12 +1,18 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 
+import { FriendsService } from '../../friends/friends.service';
 import { AuthService } from '../../services/auth.service';
 import { GuestsService, MAX_NAME } from '../guests.service';
 import { Play, PlayPlayer } from '../play.types';
 import { PlaysService } from '../plays.service';
 import { ui } from '../ui';
 
-/** The players of a play: remove with one tap, add a guest or a new name, and rename on this play. */
+/** Someone to add: a friend has a `userId`, a guest a `guestId`. */
+type Person = { userId: string | null; guestId: string | null; name: string };
+
+const compareRanks = (a: number, b: number) => (a === b ? 0 : a - b);
+
+/** The players of a play: remove with one tap, add a friend, a guest or a new name, and rename on this play. */
 @Component({
   selector: 'app-players-editor',
   template: `
@@ -42,10 +48,10 @@ import { ui } from '../ui';
               <button type="button" [class]="ui.chip + ' ' + ui.chipOff" (click)="addMe()">Add me</button>
             }
             @if (choices().length > 0) {
-              <div class="flex flex-wrap gap-2" role="group" aria-label="Guests you've played with">
-                @for (guest of choices(); track guest.id) {
-                  <button type="button" [class]="ui.chip + ' ' + ui.chipOff" (click)="addGuest(guest.id, guest.name)">
-                    <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i>{{ guest.name }}
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Friends and guests">
+                @for (person of choices(); track person.userId ?? person.guestId) {
+                  <button type="button" [class]="ui.chip + ' ' + ui.chipOff" (click)="addPerson(person)">
+                    <i class="fa-solid text-xs" [class]="person.userId ? 'fa-user-group' : 'fa-plus'" aria-hidden="true"></i>{{ person.name }}@if (person.userId) {<span class="sr-only">, friend</span>}
                   </button>
                 }
               </div>
@@ -69,6 +75,7 @@ export class PlayersEditorComponent {
   private readonly plays = inject(PlaysService);
   private readonly guests = inject(GuestsService);
   private readonly auth = inject(AuthService);
+  private readonly friends = inject(FriendsService);
   readonly play = input.required<Play>();
   /** Shows name fields, for editing a saved play. */
   readonly renamable = input(false);
@@ -79,10 +86,27 @@ export class PlayersEditorComponent {
   protected readonly error = signal('');
 
   protected readonly hasMe = computed(() => this.play().players.some(p => p.isMe));
-  /** Guests not in the play yet, most recently played with first. */
-  protected readonly choices = computed(() => {
-    const inPlay = new Set(this.play().players.map(p => p.guestId));
-    return this.guests.all().filter(g => !inPlay.has(g.id));
+  /** Friends and guests not in the play yet, most recently played with first. Typing narrows them. */
+  protected readonly choices = computed<Person[]>(() => {
+    const players = this.play().players;
+    const inPlay = new Set(players.flatMap(p => [p.guestId, p.userId]));
+    const recency = new Map<string, number>();
+    this.plays.history().forEach((play, i) => {
+      for (const { guestId, userId } of play.players) {
+        const key = userId ?? guestId;
+        if (key && !recency.has(key)) recency.set(key, i);
+      }
+    });
+    const rank = (person: Person) => recency.get((person.userId ?? person.guestId)!) ?? Infinity;
+    const draft = this.draft().trim().toLowerCase();
+    const people: Person[] = [
+      ...this.friends.friends().map(f => ({ userId: f.friendId, guestId: null, name: f.friendName })),
+      // A guest who turned out to be a friend is added as the friend.
+      ...this.guests.all().filter(g => !g.linkedUserId).map(g => ({ userId: null, guestId: g.id, name: g.name })),
+    ];
+    return people
+      .filter(p => !inPlay.has(p.userId ?? p.guestId) && p.name.toLowerCase().includes(draft))
+      .sort((a, b) => (draft ? Number(!a.userId) - Number(!b.userId) : 0) || compareRanks(rank(a), rank(b)) || a.name.localeCompare(b.name));
   });
 
   protected initial(name: string): string {
@@ -106,26 +130,29 @@ export class PlayersEditorComponent {
 
   protected async addNew(): Promise<void> {
     this.error.set('');
+    const typed = this.draft().trim().toLowerCase();
+    const friend = this.friends.friends().find(f => f.friendName.toLowerCase() === typed);
+    if (friend) return this.addPerson({ userId: friend.friendId, guestId: null, name: friend.friendName });
     try {
       const guest = await this.guests.add(this.draft());
-      this.draft.set('');
-      await this.addGuest(guest.id, guest.name);
+      await this.addPerson({ userId: null, guestId: guest.id, name: guest.name });
     } catch (err) {
       this.error.set(err instanceof Error ? err.message : 'The player couldn’t be added.');
     }
   }
 
-  protected addGuest(guestId: string, name: string): Promise<void> {
-    return this.add({ guestId, isMe: false, name });
+  protected addPerson(person: Person): Promise<void> {
+    this.draft.set('');
+    return this.add({ ...person, isMe: false });
   }
 
   protected addMe(): Promise<void> {
-    return this.add({ guestId: null, isMe: true, name: this.auth.user()?.username ?? 'Me' });
+    return this.add({ userId: null, guestId: null, isMe: true, name: this.auth.user()?.username ?? 'Me' });
   }
 
-  private add(who: Pick<PlayPlayer, 'guestId' | 'isMe' | 'name'>): Promise<void> {
+  private add(who: Person & { isMe: boolean }): Promise<void> {
     return this.change(play => {
-      const already = play.players.some(p => (who.isMe ? p.isMe : p.guestId === who.guestId));
+      const already = play.players.some(p => who.isMe ? p.isMe : who.userId ? p.userId === who.userId : p.guestId === who.guestId);
       if (already || play.players.length >= 20) return play;
       const team = play.scoring === 'teams' ? 'Team 1' : null;
       return { ...play, players: [...play.players, { id: crypto.randomUUID(), ...who, score: null, team, won: false }] };

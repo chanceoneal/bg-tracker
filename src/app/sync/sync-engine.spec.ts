@@ -456,6 +456,68 @@ describe('SyncEngine', () => {
     await run;
   });
 
+  describe('friends', () => {
+    const LISTS = '/api/friends/collections';
+    const link = (deleted = false) => ({
+      id: 'l1', userId: 'A', updatedSeq: 4, deleted, createdAt: '', updatedAt: '', friendId: 'B', friendName: 'Bo', status: 'friends',
+    });
+    const entry = (id: string, deleted = false) => ({ id, bggId: 13, list: 'owned', name: 'Catan', kind: 'base', deleted, createdAt: '', updatedAt: '' });
+
+    it('reads each friend’s lists from its own cursor, and drops them when the friendship ends', async () => {
+      const db = dbs.current();
+      const run = engine.runNow();
+      (await nextRequest(PULL)).flush({ changes: { friend_links: [link()] }, cursor: 4, hasMore: false });
+      const first = await nextRequest(LISTS);
+      expect(first.request.body).toEqual({ cursors: {} });
+      first.flush({ friends: { B: { changes: [entry('e1'), entry('e2')], cursor: 7, hasMore: true } } });
+      const second = await nextRequest(LISTS);
+      expect(second.request.body).toEqual({ cursors: { B: 7 } });
+      second.flush({ friends: { B: { changes: [entry('e1', true)], cursor: 9, hasMore: false } } });
+      await settle();
+      await run;
+      expect(await db.friend_entries.toArray()).toMatchObject([{ id: 'e2', friendId: 'B', name: 'Catan' }]);
+
+      const later = engine.runNow();
+      (await nextRequest(PULL)).flush({ changes: { friend_links: [link(true)] }, cursor: 10, hasMore: false });
+      await settle();
+      await later;
+      expect(await db.friend_entries.count()).toBe(0);
+      expect((await db.meta.get('friendCursors'))?.value).toEqual({});
+    });
+
+    it('counts as synced when only friends’ lists fail', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const run = engine.runNow();
+      (await nextRequest(PULL)).flush({ changes: { friend_links: [link()] }, cursor: 4, hasMore: false });
+      (await nextRequest(LISTS)).flush({ error: 'no' }, { status: 500, statusText: 'x' });
+      await settle();
+      await run;
+      await until(() => expect(engine.state()).toBe('synced'));
+      expect(engine.lastError()).toBeNull();
+    });
+
+    it('stores a shared play, and removes it with its photos', async () => {
+      const db = dbs.current();
+      const play = { id: 's1', userId: 'B', updatedSeq: 4, deleted: false, createdAt: '', updatedAt: '', loggedBy: 'Bo', players: [], photos: [{ id: 'ph1' }, { id: 'ph2' }] };
+      await db.photoBlobs.bulkPut(['ph1', 'ph2', 'own'].map(id => ({ id, blob: new Blob() })));
+      const send = async (record: object) => {
+        const run = engine.runNow();
+        (await nextRequest(PULL)).flush({ changes: { shared_plays: [record] }, cursor: 4, hasMore: false });
+        await settle();
+        await run;
+      };
+      const blobs = async () => (await db.photoBlobs.toArray()).map(b => b.id).sort();
+      await send(play);
+      expect(await db.shared_plays.get('s1')).toMatchObject({ userId: 'B', loggedBy: 'Bo', notes: null });
+      expect(await blobs()).toEqual(['own', 'ph1', 'ph2']);
+      await send({ ...play, photos: [{ id: 'ph2' }] });
+      expect(await blobs()).toEqual(['own', 'ph2']);
+      await send({ id: 's1', userId: 'B', updatedSeq: 5, deleted: true, createdAt: '', updatedAt: '' });
+      expect(await db.shared_plays.count()).toBe(0);
+      expect(await blobs()).toEqual(['own']);
+    });
+  });
+
   it('goes to needs-login on a 401 and keeps local data and the outbox', async () => {
     await store.upsert('placeholder_games', placeholder('p1', 'One'));
 

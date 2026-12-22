@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { GAME_KINDS, LIST_NAMES } from '../collection/types.js';
-import { guestSchema, playPhotoSchema, playSchema, ratingSchema } from '../plays/schemas.js';
+import { guestSchema, playMarkSchema, playPhotoSchema, playSchema, ratingSchema } from '../plays/schemas.js';
 
 /** A table whose records sync between devices and the server. Later pieces register more. */
 export type SyncedTable = {
@@ -103,6 +103,23 @@ const playPhotos: SyncedTable = {
   ...ownerOnly,
 };
 
+const playMarks: SyncedTable = {
+  name: 'play_marks',
+  fields: { kind: 'kind', playId: 'play_id', otherPlayId: 'other_play_id' },
+  schema: playMarkSchema,
+  ...ownerOnly,
+};
+
+/** Read-only for devices: friendships change through /api/friends. */
+const friendLinks: SyncedTable = {
+  name: 'friend_links',
+  fields: {},
+  serverFields: { friendId: 'friend_id', friendName: 'friend_name', status: 'status' },
+  schema: v.looseObject({}),
+  canWrite: () => false,
+  visibility: ownerOnly.visibility,
+};
+
 export const SYNCED_TABLES: Record<string, SyncedTable> = Object.fromEntries(
-  [placeholderGames, collectionEntries, plays, guests, ratings, playPhotos].map((table) => [table.name, table]),
+  [placeholderGames, collectionEntries, plays, guests, ratings, playPhotos, playMarks, friendLinks].map((table) => [table.name, table]),
 );

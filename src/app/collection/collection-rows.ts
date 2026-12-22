@@ -1,4 +1,5 @@
 import { CachedGame } from '../sync/app-db';
+import { formatPlayers, formatTime } from '../games/game-page/game-format';
 import { CollectionEntry, GameIdentity, ListName } from './collection.types';
 
 export type View = 'all' | ListName;
@@ -87,6 +88,23 @@ export function playersWithExpansions(base: CachedGame | undefined, expansions: 
   const mins = known(all.map(game => game?.minPlayers));
   const maxes = known(all.map(game => game?.maxPlayers));
   return { min: mins.length ? Math.min(...mins) : null, max: maxes.length ? Math.max(...maxes) : null };
+}
+
+/** "+2 expansions", or nothing. */
+export function expansionsText(row: CollectionRow): string {
+  return row.expansionCount === 0 ? '' : `+${row.expansionCount} ${row.expansionCount === 1 ? 'expansion' : 'expansions'}`;
+}
+
+/** "2–4 players · 30–45 min · +1 expansion", with what is known. */
+export function rowDetails(row: CollectionRow): string {
+  const players = formatPlayers(row.minPlayers, row.maxPlayers, []);
+  return [
+    players && `${players} ${players === '1' ? 'player' : 'players'}`,
+    formatTime(row.minTime, row.maxTime, row.playingTime),
+    expansionsText(row),
+  ]
+    .filter(part => part)
+    .join(' · ');
 }
 
 const VALUES: Record<Exclude<SortKey, 'name'>, (row: CollectionRow) => (number | null)[]> = {

@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { Location } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -6,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { AuthService, User } from '../services/auth.service';
 import { LogoutService } from '../sync/logout.service';
+import { DbService } from '../sync/db.service';
 import { SyncEngine, SyncState } from '../sync/sync-engine';
 import { AppUpdate } from './app-update';
 import { PageTitle } from './page-title';
@@ -93,12 +95,26 @@ describe('ShellComponent', () => {
       ['Games', '/games', 'page'],
       ['Collection', '/collection', null],
       ['Play', '/play', null],
+      ['Friends', '/friends', null],
       ['Games', '/games', 'page'],
       ['Collection', '/collection', null],
       ['Play', '/play', null],
+      ['Friends', '/friends', null],
     ]);
     expect(el.querySelector('main router-outlet')).not.toBeNull();
     expect(el.querySelector('main')!.textContent).toContain('page content');
+  });
+
+  it('counts waiting friend requests on the Friends tab', async () => {
+    const db = TestBed.inject(DbService).current();
+    await db.friend_links.put({ id: 'l1', friendId: 'u2', friendName: 'Bo', status: 'incoming', updatedAt: '' });
+    const { el, settle } = await render();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('nav a[href="/friends"]')!.textContent).toMatch(/1\s*waiting/);
+    });
+    db.close();
+    await Dexie.delete('bg-tracker-u1');
   });
 
   it('offers a reload once a new version is ready', async () => {

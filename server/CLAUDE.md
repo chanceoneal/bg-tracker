@@ -33,6 +33,8 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 - `/api/sync/push` and `/pull` work on tables registered in `src/sync/tables.ts`. To sync a new table, add its migration (with `user_id`, `updated_seq`, `deleted`) and append a `SyncedTable` (name, writable fields, schema, `canWrite`, `visibility`) to `SYNCED_TABLES`. No route changes.
 - `json: [field]` stores a field as JSON text: stringified on push, parsed on pull, and validated in its parsed shape. `serverFields` lists columns only the server sets: pull returns them, a push never writes them, and a new row gets the column's default.
 - The upsert only updates a row of the same `user_id`. A table several people may write needs its own rule there, not just in `canWrite`.
+- `friend_links` is read-only for devices (`canWrite` is always false). `shared_plays` in a pull isn't a table: it is read from `play_viewers` (see "Friends and shared plays").
+- Records of one user must never share an `updated_seq`: a pull page can end between them and the rest would be skipped. A statement that changes many rows gives each its own number.
 - Widening `visibility` doesn't send records that already exist: their `updated_seq` is below the device's cursor. Nothing removes records from a device when they stop being visible either. A piece that widens visibility needs a cursor reset or a cursor per scope, and a way to remove what is no longer shared.
 - A device cursor covers all tables, and older app versions skip tables they don't know while it advances, so adding a table also needs a cursor reset on the device (`src/CLAUDE.md`).
 - Push accepts at most 100 mutations, pull returns at most 500 records. `sync_mutations` makes pushes exactly-once.
@@ -40,7 +42,16 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 ## Plays and photos
 
 - Plays, guests, ratings and photo records are synced tables (`src/plays/schemas.ts` holds their rules). A play's players and pauses are JSON fields. Ratings have one record per user and game, with an ID the device derives.
-- `PUT /api/photos/:id` stores a play photo's JPEG (at most 3 MB) in R2 (`PHOTOS`, bucket `bg-tracker-photos`) under `photos/<userId>/<id>.jpg`. Its `play_photos` record must already have synced: 404 without it, 410 once it is deleted. The upload sets the record's server field `uploaded` with a new sequence number, so other devices learn it arrived. `GET /api/photos/:id` serves it to its owner only, `private` and `nosniff`. `PHOTOS_LIMITER` allows 60 photo requests a minute per user.
+- `PUT /api/photos/:id` stores a play photo's JPEG (at most 3 MB) in R2 (`PHOTOS`, bucket `bg-tracker-photos`) under `photos/<userId>/<id>.jpg`. Its `play_photos` record must already have synced: 404 without it, 410 once it is deleted. The upload sets the record's server field `uploaded` with a new sequence number, so other devices learn it arrived. `GET /api/photos/:id` serves it to its owner and the play's viewers, `private` and `nosniff`. `PHOTOS_LIMITER` allows 60 photo requests a minute per user.
+
+## Friends and shared plays
+
+- `friend_links` has two rows per friendship or request, one per person. Only `/api/friends` and `/api/invites` change them (`src/friends/service.ts`). `GET /api/invites/:token` works without a login and shows only a username. `FRIENDS_LIMITER` allows 20 changes a minute per user, `INVITES_LIMITER` 30 lookups a minute per address.
+- `play_viewers` says who a play is shared with. After anything that can change it (a play, a photo, a guest's link, a new friendship), run `shareStatements(db, scope)` (`src/plays/viewers.ts`) in the same batch, after the change. It shares finished plays with players who are friends of the logger now or already were viewers, and gives a row that loses access a new sequence number so devices remove the play.
+- A play naming someone who isn't a friend is saved and just not shared. Never refuse it: the device would drop a play logged offline.
+- `toSharedPlay` decides what a viewer gets. Notes, guest IDs and placeholder IDs stay with the logger, and in a shared play `isMe` marks the viewer.
+- `POST /api/plays/:id/replace-with/:otherId` settles a play logged twice. It deletes the user's copy only while the other exists, checked in the same write.
+- `POST /api/friends/collections` returns friends' lists with a cursor per friend. Someone who isn't a friend is left out.
 
 ## Cron
 
