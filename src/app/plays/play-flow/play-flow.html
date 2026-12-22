@@ -112,7 +112,12 @@
           <p class="mt-1 wrap-anywhere" [class]="ui.muted">{{ p.gameName }}@if (result(); as r) { · {{ r }} }</p>
         </div>
         <div class="mt-6 flex flex-col gap-2">
-          <a routerLink="/play/new" [class]="ui.primary">Log another play</a>
+          @if (night(); as night) {
+            <a [routerLink]="['/night', night.id, 'pick']" [class]="ui.primary"><i class="fa-solid fa-dice" aria-hidden="true"></i>Pick the next game</a>
+            <button type="button" [class]="ui.secondary" [disabled]="busy()" (click)="endNight()">End game night</button>
+          } @else {
+            <a routerLink="/play/new" [class]="ui.primary">Log another play</a>
+          }
           <a [routerLink]="['/plays', p.id]" [class]="ui.quiet">See this play</a>
           <a routerLink="/play" [class]="ui.quiet">Back to Play</a>
         </div>

@@ -66,4 +66,18 @@ describe('AppDb', () => {
     expect(await db.friend_entries.count()).toBe(0);
     db.close();
   });
+
+  it('upgrading from version 4 reads friends from the start, for the ratings they gave before', async () => {
+    const old = new Dexie('bg-tracker-old');
+    old.version(4).stores({ friend_entries: 'id, friendId', meta: 'key' });
+    await old.table('friend_entries').add({ id: 'e1', friendId: 'B' });
+    await old.table('meta').bulkAdd([{ key: 'cursor', value: 40 }, { key: 'friendCursors', value: { B: 9 } }]);
+    old.close();
+
+    const db = new AppDb('old');
+    expect(await db.meta.count()).toBe(0);
+    expect(await db.friend_entries.count()).toBe(1);
+    expect([await db.friend_ratings.count(), await db.game_nights.count()]).toEqual([0, 0]);
+    db.close();
+  });
 });

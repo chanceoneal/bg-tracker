@@ -93,11 +93,18 @@ export class PlaysService {
 
   /**
    * Creates a play in progress, so it survives a restart from the first tap. Players start as those
-   * of the user's last play, or just the user; scoring as the last finished play of this game.
+   * of the `night` it is started from, else of the user's last play, or just the user; scoring as the last finished play of this game.
    */
-  async start(game: PlayGame, gameName: string): Promise<string> {
+  async start(game: PlayGame, gameName: string, night?: { id: string; people: { userId: string | null; name: string }[] }): Promise<string> {
     const db = this.dbs.current();
     const user = this.auth.user()!;
+    // A guest at a night is only a name, so each logger has their own guest for them.
+    const atNight: PlayPlayer[] = [];
+    for (const { userId, name } of night?.people ?? []) {
+      const guestId = userId === null ? (await this.guests.add(name)).id : null;
+      const isMe = userId === user.id;
+      atNight.push({ id: '', userId: isMe ? null : userId, guestId, isMe, name, score: null, team: null, won: false });
+    }
     const now = new Date();
     const id = crypto.randomUUID();
     await db.transaction('rw', [db.plays, db.guests, db.friend_links, db.outbox], async () => {
@@ -107,7 +114,7 @@ export class PlaysService {
         .filter(p => p.status === 'finished' && (game.bggId !== undefined ? p.bggId === game.bggId : p.placeholderId === game.placeholderId))
         .sort(newest)[0];
       const me: PlayPlayer = { id: '', userId: null, guestId: null, isMe: true, name: user.username, score: null, team: null, won: false };
-      const people = last?.players.length ? await asFriends(db, last.players) : [me];
+      const people = atNight.length ? atNight : last?.players.length ? await asFriends(db, last.players) : [me];
       const players = people.map(p => ({
         ...p,
         id: crypto.randomUUID(),
@@ -131,6 +138,7 @@ export class PlaysService {
         coopResult: null,
         players,
         notes: null,
+        nightId: night?.id ?? null,
         createdAt: now.toISOString(),
         updatedAt: now.toISOString(),
       };

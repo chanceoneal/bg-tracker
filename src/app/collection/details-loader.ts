@@ -17,7 +17,7 @@ const PAUSE_MS = 60_000;
 type Listed = { bggId: number; mine: boolean; cachedAt: number | null };
 
 /**
- * Loads the details of games on the user's and their friends' lists that this device has no copy of, or an old one:
+ * Loads the details of games on the user's and their friends' lists, and brought to a game night, that this device has no copy of, or an old one:
  * after an import, and when entries arrive from another device.
  */
 @Injectable({ providedIn: 'root' })
@@ -107,7 +107,8 @@ export class DetailsLoader {
 
 async function readListed(db: AppDb): Promise<Listed[]> {
   const mine = new Set((await db.collection_entries.toArray()).map(entry => entry.bggId));
-  const bggIds = [...new Set([...mine, ...(await db.friend_entries.toArray()).map(entry => entry.bggId)])];
+  const others = [...(await db.friend_entries.toArray()), ...(await db.night_games.toArray())];
+  const bggIds = [...new Set([...mine, ...others.map(entry => entry.bggId)])];
   const games = await db.games.bulkGet(bggIds);
   return bggIds.map((bggId, i) => ({ bggId, mine: mine.has(bggId), cachedAt: games[i]?.cachedAt ?? null }));
 }

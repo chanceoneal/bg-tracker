@@ -5,6 +5,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { provideRouter } from '@angular/router';
 import Dexie from 'dexie';
 
+import { answerNights, openOnServer } from '../../testing/nights';
 import { fakeToken } from '../../testing/tokens';
 import { authInterceptor } from '../services/auth.interceptor';
 import { AuthService } from '../services/auth.service';
@@ -27,10 +28,11 @@ describe('SyncEngine', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    openOnServer.nights = [];
     localStorage.clear();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }, { path: 'play', component: Blank }])],
+      providers: [provideHttpClient(withInterceptors([authInterceptor, answerNights])), provideHttpClientTesting(), provideRouter([{ path: 'games', component: Blank }, { path: 'play', component: Blank }])],
     });
     auth = TestBed.inject(AuthService);
     dbs = TestBed.inject(DbService);
@@ -483,6 +485,75 @@ describe('SyncEngine', () => {
       await later;
       expect(await db.friend_entries.count()).toBe(0);
       expect((await db.meta.get('friendCursors'))?.value).toEqual({});
+    });
+
+    const now = () => new Date().toISOString();
+    const nightWith = (sharesLists: boolean | null) => {
+      const at = (id: string, userId: string, shares: boolean | null) => ({ id, nightId: 'n', userId, name: userId, sharesLists: shares, createdAt: now(), updatedAt: now() });
+      return {
+        id: 'n', startedBy: 'A', hostUserId: 'A', startedAt: now(), endedAt: null, lastActivityAt: now(), plays: [], createdAt: now(), updatedAt: now(),
+        people: [at('pa', 'A', null), at('pc', 'C', sharesLists)], games: [],
+      };
+    };
+    const rating = (id: string, deleted = false) => ({ id, bggId: 13, rating: 8, deleted, createdAt: '', updatedAt: '' });
+
+    it('reads lists and ratings of someone at a night who shows them, until the night is gone', async () => {
+      const db = dbs.current();
+      openOnServer.nights = [nightWith(null)];
+      let run = engine.runNow();
+      (await nextRequest(PULL)).flush(emptyPage(1));
+      await settle();
+      await run;
+      http.expectNone(LISTS);
+
+      openOnServer.nights = [nightWith(true)];
+      run = engine.refreshNights();
+      const lists = await nextRequest(LISTS);
+      expect(lists.request.body).toEqual({ cursors: {} });
+      lists.flush({ friends: { C: { changes: [entry('e1')], ratings: [rating('r1')], cursor: 7, hasMore: false } } });
+      await settle();
+      await run;
+      expect(await db.friend_ratings.toArray()).toMatchObject([{ id: 'r1', friendId: 'C', rating: 8 }]);
+
+      openOnServer.nights = [];
+      run = engine.refreshNights();
+      await settle();
+      await run;
+      expect(await db.night_people.count()).toBe(0);
+      await engine.forgetOthers(db);
+      expect([await db.friend_entries.count(), await db.friend_ratings.count()]).toEqual([0, 0]);
+      expect((await db.meta.get('friendCursors'))?.value).toEqual({});
+    });
+
+    it('forgets the lists offline once the night has run out', async () => {
+      const db = dbs.current();
+      const { people, games: _, ...night } = nightWith(true);
+      const old = new Date(Date.now() - 13 * 3_600_000).toISOString();
+      await db.game_nights.put({ ...night, lastActivityAt: old, updatedAt: old });
+      await db.night_people.bulkPut(people.map(p => ({ ...p, updatedAt: old })));
+      await db.friend_entries.put({ ...entry('e1'), friendId: 'C' } as never);
+      await db.meta.put({ key: 'friendCursors', value: { C: 7 } });
+      await engine.forgetOthers(db);
+      expect(await db.friend_entries.count()).toBe(0);
+    });
+
+    it('keeps changes to a night that are still to be sent', async () => {
+      const db = dbs.current();
+      const { people, games: _, ...night } = nightWith(null);
+      await db.game_nights.put(night);
+      await db.night_people.bulkPut(people);
+      await store.apply([
+        { op: 'upsert', table: 'game_nights', record: { ...night, hostUserId: 'C' } },
+        { op: 'upsert', table: 'night_games', record: { id: 'g1', nightId: 'n', bggId: 1, name: 'Azul', kind: 'base', ownerId: null } },
+        { op: 'remove', table: 'night_people', id: 'pc' },
+      ]);
+      openOnServer.nights = [nightWith(null)];
+      const run = engine.refreshNights();
+      await settle();
+      await run;
+      expect((await db.game_nights.get('n'))!.hostUserId).toBe('C');
+      expect(await db.night_games.count()).toBe(1);
+      expect((await db.night_people.toArray()).map(p => p.id)).toEqual(['pa']);
     });
 
     it('counts as synced when only friends’ lists fail', async () => {

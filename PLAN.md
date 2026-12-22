@@ -86,7 +86,7 @@ bg-tracker/
 
 ### Planned Tables
 
-Each piece of the feature map designs its own tables. Piece 1 adds `games`, `game_links`, `placeholder_games` and the sync tables. Piece 3 adds `plays`, `guests`, `ratings` and `play_photos`; the photos themselves are in the R2 bucket `bg-tracker-photos`.
+Each piece of the feature map designs its own tables. Piece 1 adds `games`, `game_links`, `placeholder_games` and the sync tables. Piece 3 adds `plays`, `guests`, `ratings` and `play_photos`; the photos themselves are in the R2 bucket `bg-tracker-photos`. Piece 5 adds `game_nights`, `night_people` and `night_games`.
 
 ## API Design
 
@@ -99,7 +99,7 @@ Each piece of the feature map designs its own tables. Piece 1 adds `games`, `gam
 | GET    | `/api/auth/me`       | Current user                   |
 | GET    | `/api/health`        | Health check                   |
 
-Piece 3 adds `PUT` and `GET /api/photos/:id` for play photos. Endpoints for later features are defined in each piece's design.
+Piece 3 adds `PUT` and `GET /api/photos/:id` for play photos. Piece 5 adds `GET /api/nights`. Endpoints for later features are defined in each piece's design.
 
 ## Implementation Phases
 

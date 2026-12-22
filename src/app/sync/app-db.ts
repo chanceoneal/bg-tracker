@@ -1,11 +1,16 @@
 import Dexie, { Table } from 'dexie';
 
 import { CollectionEntry } from '../collection/collection.types';
-import { FriendEntry, FriendLink } from '../friends/friends.types';
+import { FriendEntry, FriendLink, FriendRating } from '../friends/friends.types';
 import { Game, PlaceholderGame } from '../games/game.types';
+import { GameNight, NightGame, NightPerson } from '../nights/night.types';
 import { Guest, Play, PlayMark, PlayPhoto, Rating, SharedPlay } from '../plays/play.types';
 
-export type SyncedTableName = 'placeholder_games' | 'collection_entries' | 'plays' | 'guests' | 'ratings' | 'play_photos' | 'play_marks';
+export type SyncedTableName =
+  | 'placeholder_games' | 'collection_entries' | 'plays' | 'guests' | 'ratings' | 'play_photos' | 'play_marks'
+  | NightTableName;
+/** Pushed like any synced table, but read whole from `/api/nights` instead of the pull. */
+export type NightTableName = 'game_nights' | 'night_people' | 'night_games';
 /** Tables the device only reads: they arrive in a pull and are never pushed. */
 export type PulledTableName = 'friend_links' | 'shared_plays';
 /** The fields the server accepts per synced table; local-only fields stay out of the outbox. */
@@ -14,12 +19,15 @@ export const DEVICE_FIELDS: Record<SyncedTableName, string[]> = {
   collection_entries: ['id', 'bggId', 'list', 'name', 'kind'],
   plays: [
     'id', 'status', 'bggId', 'placeholderId', 'gameName', 'playedOn', 'setupStartedAt', 'gameStartedAt',
-    'endedAt', 'pauses', 'scoring', 'coopResult', 'players', 'notes',
+    'endedAt', 'pauses', 'scoring', 'coopResult', 'players', 'notes', 'nightId',
   ],
   guests: ['id', 'name', 'linkedUserId'],
   ratings: ['id', 'bggId', 'rating', 'ratedAt'],
   play_photos: ['id', 'playId', 'width', 'height', 'bytes', 'takenAt'],
   play_marks: ['id', 'kind', 'playId', 'otherPlayId'],
+  game_nights: ['id', 'hostUserId', 'startedAt', 'endedAt'],
+  night_people: ['id', 'nightId', 'userId', 'name', 'sharesLists'],
+  night_games: ['id', 'nightId', 'bggId', 'name', 'kind', 'ownerId'],
 };
 export const PULLED_FIELDS: Record<PulledTableName, string[]> = {
   friend_links: ['id', 'friendId', 'friendName', 'status'],
@@ -49,8 +57,8 @@ export type OutboxEntry = {
 };
 /** A change the server refused, worded for the user. */
 export type Rejection = { mutationId: string; message: string };
-/** `rejections` holds the `Rejection`s the user hasn't seen yet; `lastError` is why the last run failed. `bggUsername` was last used to import. `friendCursors` has how far each friend's lists have been read. */
-export type MetaEntry = { key: 'cursor' | 'friendCursors' | 'lastSyncAt' | 'lastError' | 'rejections' | 'bggUsername'; value: unknown };
+/** `rejections` holds the `Rejection`s the user hasn't seen yet; `lastError` is why the last run failed. `bggUsername` was last used to import. `friendCursors` has how far each person's lists have been read. `nightFilters` is what the picker was last set to, and for which night. */
+export type MetaEntry = { key: 'cursor' | 'friendCursors' | 'lastSyncAt' | 'lastError' | 'rejections' | 'bggUsername' | 'nightFilters'; value: unknown };
 
 /** One IndexedDB database per user, so users on the same device never see each other's data. */
 export class AppDb extends Dexie {
@@ -66,6 +74,10 @@ export class AppDb extends Dexie {
   friend_links!: Table<FriendLink, string>;
   shared_plays!: Table<SharedPlay, string>;
   friend_entries!: Table<FriendEntry, string>;
+  friend_ratings!: Table<FriendRating, string>;
+  game_nights!: Table<GameNight, string>;
+  night_people!: Table<NightPerson, string>;
+  night_games!: Table<NightGame, string>;
   photoBlobs!: Table<PhotoBlob, string>;
   photoUploads!: Table<PhotoUpload, string>;
   outbox!: Table<OutboxEntry, number>;
@@ -102,5 +114,14 @@ export class AppDb extends Dexie {
         friend_entries: 'id, friendId',
       })
       .upgrade(tx => tx.table('meta').delete('cursor'));
+    this.version(5)
+      .stores({
+        friend_ratings: 'id, friendId, bggId',
+        game_nights: 'id',
+        night_people: 'id, nightId',
+        night_games: 'id, nightId',
+      })
+      // Friends' cursors are past the ratings they gave before ratings were shared.
+      .upgrade(tx => tx.table('meta').bulkDelete(['cursor', 'friendCursors']));
   }
 }

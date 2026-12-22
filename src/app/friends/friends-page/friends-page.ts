@@ -48,6 +48,9 @@ import { FriendLink } from '../friends.types';
             </li>
           }
         </ul>
+        <a routerLink="/friends/want-to-play" [class]="ui.quiet" class="mt-1">
+          <i class="fa-solid fa-heart mr-2" aria-hidden="true"></i>Want to Play together
+        </a>
       } @else if (friends.links()) {
         <p class="rounded-[14px] border border-dashed px-4 py-6 text-center text-[13px] border-gray-300 dark:border-gray-700" [class]="ui.muted">
           No friends yet. Plays you log reach the friends who were in them.

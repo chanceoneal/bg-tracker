@@ -51,7 +51,14 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 - A play naming someone who isn't a friend is saved and just not shared. Never refuse it: the device would drop a play logged offline.
 - `toSharedPlay` decides what a viewer gets. Notes, guest IDs and placeholder IDs stay with the logger, and in a shared play `isMe` marks the viewer.
 - `POST /api/plays/:id/replace-with/:otherId` settles a play logged twice. It deletes the user's copy only while the other exists, checked in the same write.
-- `POST /api/friends/collections` returns friends' lists with a cursor per friend. Someone who isn't a friend is left out.
+- `POST /api/friends/collections` returns the lists and ratings of friends, and of people at an open night with the user who agreed to show theirs, with a cursor per person. Anyone else is left out.
+
+## Game nights
+
+- `game_nights`, `night_people` and `night_games` are pushed through `/api/sync/push`, but `NightWrites` (`src/nights/push.ts`) handles them instead of `SYNCED_TABLES`: everyone at a night may change it. Each write checks the rights again in its SQL.
+- They have no `updated_seq` and aren't in the pull. `GET /api/nights` returns the user's open nights whole.
+- A night is over when ended, or 12 hours after its last activity (`src/nights/access.ts`). An ended night can't be reopened, and a late push to one doesn't bring it back. A play is never refused because of its night.
+- Only the person themself can set `shares_lists`. Until it is true, people at the night who aren't their friends get nothing of theirs.
 
 ## Cron
 

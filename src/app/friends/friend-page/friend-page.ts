@@ -14,18 +14,22 @@ import { PlaysService } from '../../plays/plays.service';
 import { ui } from '../../plays/ui';
 import { PageTitle } from '../../shell/page-title';
 import { liveSignal } from '../../sync/live-signal';
+import { NightsService } from '../../nights/nights.service';
 import { FriendsService, failureText } from '../friends.service';
 
 const SHOWN_PLAYS = 10;
 
-/** `/friends/:id`: a friend's lists, and the plays you were both in. */
+/** `/friends/:id`: the lists of a friend, or of someone at a game night who shows theirs, and the plays you were both in. */
 @Component({
   selector: 'app-friend-page',
   imports: [RouterLink, GameThumbComponent, BggCreditComponent],
   template: `
     <div [class]="ui.narrow">
-      @if (friend(); as friend) {
-        <div role="group" [attr.aria-label]="friend.friendName + '’s lists'"
+      @if (person(); as person) {
+        @if (!friend()) {
+          <p class="mb-3 text-[13px]" [class]="ui.muted">{{ person.friendName }} shows you these until the game night ends.</p>
+        }
+        <div role="group" [attr.aria-label]="person.friendName + '’s lists'"
           class="flex gap-[3px] rounded-[10px] border border-gray-200 bg-white p-[3px] dark:border-gray-700 dark:bg-gray-800">
           @for (tab of tabs(); track tab.name) {
             <button type="button" [attr.aria-pressed]="tab.name === list()" (click)="list.set(tab.name)"
@@ -79,11 +83,17 @@ const SHOWN_PLAYS = 10;
           }
         }
         <app-bgg-credit class="mt-4" />
-        <button type="button" [class]="ui.danger" class="mt-6 w-full" [disabled]="busy()" (click)="remove()">Remove friend</button>
+        @if (friend()) {
+          <button type="button" [class]="ui.danger" class="mt-6 w-full" [disabled]="busy()" (click)="remove()">Remove friend</button>
+        } @else if (asked()) {
+          <p class="mt-6 text-center text-[13px]" [class]="ui.muted">You’ve asked {{ person.friendName }} to be friends.</p>
+        } @else {
+          <button type="button" [class]="ui.secondary" class="mt-6 w-full" [disabled]="busy()" (click)="ask(person.friendName)">Add friend</button>
+        }
         @if (error()) {
           <p [class]="ui.error" role="alert">{{ error() }}</p>
         }
-      } @else if (friend() === null) {
+      } @else if (person() === null) {
         <p class="rounded-[14px] border border-dashed px-4 py-6 text-center text-[13px] border-gray-300 dark:border-gray-700" [class]="ui.muted">
           You’re not friends with this person.
         </p>
@@ -95,6 +105,7 @@ const SHOWN_PLAYS = 10;
 export class FriendPageComponent {
   private readonly friends = inject(FriendsService);
   private readonly plays = inject(PlaysService);
+  private readonly nights = inject(NightsService);
   private readonly guests = inject(GuestsService);
   private readonly router = inject(Router);
   protected readonly ui = ui;
@@ -112,6 +123,16 @@ export class FriendPageComponent {
   protected readonly friend = computed(() =>
     this.friends.links() === undefined ? undefined : (this.friends.friends().find(link => link.friendId === this.id()) ?? null),
   );
+  /** The friend, or someone at an open game night who shows their lists. */
+  protected readonly person = computed(() => {
+    const friend = this.friend();
+    if (friend !== null) return friend;
+    const open = this.nights.open();
+    if (open === undefined) return undefined;
+    const there = this.nights.shown().has(this.id()) ? open.flatMap(n => n.people).find(p => p.userId === this.id()) : undefined;
+    return there ? { friendName: there.name } : null;
+  });
+  protected readonly asked = computed(() => this.friends.outgoing().some(link => link.friendId === this.id()));
   private readonly lists = liveSignal(async db => {
     const entries = await db.friend_entries.toArray();
     const games = await db.games.bulkGet([...new Set(entries.map(entry => entry.bggId))]);
@@ -134,7 +155,19 @@ export class FriendPageComponent {
   protected readonly shownPlays = computed(() => (this.allPlays() ? this.together() : this.together().slice(0, SHOWN_PLAYS)));
 
   constructor() {
-    inject(PageTitle).follow(computed(() => this.friend()?.friendName ?? null));
+    inject(PageTitle).follow(computed(() => this.person()?.friendName ?? null));
+  }
+
+  protected async ask(name: string): Promise<void> {
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.friends.request(name);
+    } catch (err) {
+      this.error.set(failureText(err));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected async remove(): Promise<void> {

@@ -11,5 +11,8 @@ export type FriendLink = {
   updatedAt: string;
 };
 
-/** A game on a friend's list. */
+/** A game on a friend's list, or on that of someone at an open game night who shows theirs. */
 export type FriendEntry = CollectionEntry & { friendId: string };
+
+/** A friend's rating of a game. */
+export type FriendRating = { id: string; friendId: string; bggId: number; rating: number; createdAt?: string; updatedAt: string };

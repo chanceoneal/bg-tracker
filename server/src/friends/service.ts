@@ -1,4 +1,5 @@
 import { ApiError } from '../errors.js';
+import { sharersStatement } from '../nights/access.js';
 import { playsNaming, shareStatements } from '../plays/viewers.js';
 
 export type FriendStatus = 'incoming' | 'outgoing' | 'friends';
@@ -10,6 +11,7 @@ const COLLECTION_PAGE = 500;
 
 export type FriendEntries = {
   changes: { id: string; bggId: number; list: string; name: string; kind: string; deleted: boolean; createdAt: string; updatedAt: string }[];
+  ratings: { id: string; bggId: number; rating: number; deleted: boolean; createdAt: string; updatedAt: string }[];
   cursor: number;
   hasMore: boolean;
 };
@@ -104,44 +106,57 @@ export class FriendsService {
     ]);
   }
 
-  /** What changed in each friend's lists since the device's cursor for them. Others are left out. */
+  /**
+   * What changed in the lists and ratings of each friend, and of people at an open night with the user
+   * who show theirs, since the device's cursor for them. Others are left out.
+   */
   async collections(userId: string, cursors: Record<string, number>): Promise<Record<string, FriendEntries>> {
-    const { results: friends } = await this.db
-      .prepare("SELECT friend_id FROM friend_links WHERE user_id = ? AND status = 'friends' AND deleted = 0 ORDER BY friend_id")
-      .bind(userId)
-      .all<{ friend_id: string }>();
-    if (friends.length === 0) return {};
-    const since = (friendId: string) => (Object.hasOwn(cursors, friendId) ? cursors[friendId]! : 0);
+    const [friends, sharers] = await this.db.batch<{ person_id: string }>([
+      this.db
+        .prepare("SELECT friend_id AS person_id FROM friend_links WHERE user_id = ? AND status = 'friends' AND deleted = 0 ORDER BY friend_id")
+        .bind(userId),
+      sharersStatement(this.db, userId, new Date()),
+    ]);
+    const people = [...new Set([...friends!.results, ...sharers!.results].map((row) => row.person_id))];
+    if (people.length === 0) return {};
+    const since = (id: string) => (Object.hasOwn(cursors, id) ? cursors[id]! : 0);
     const results = await this.db.batch<Record<string, unknown>>([
       this.db.prepare('SELECT seq FROM sync_seq WHERE id = 1'),
-      ...friends.map(({ friend_id }) =>
+      // Both tables in one order, so a page ends at the same number for lists and ratings.
+      ...people.map((id) =>
         this.db
           .prepare(
-            'SELECT id, bgg_id, list, name, kind, updated_seq, deleted, created_at, updated_at FROM collection_entries WHERE user_id = ? AND updated_seq > ? ORDER BY updated_seq LIMIT ?',
+            `SELECT id, bgg_id, list, name, kind, NULL AS rating, updated_seq, deleted, created_at, updated_at
+             FROM collection_entries WHERE user_id = ?1 AND updated_seq > ?2
+             UNION ALL
+             SELECT id, bgg_id, NULL, NULL, NULL, rating, updated_seq, deleted, created_at, updated_at
+             FROM ratings WHERE user_id = ?1 AND updated_seq > ?2
+             ORDER BY updated_seq LIMIT ?3`,
           )
-          .bind(friend_id, since(friend_id), COLLECTION_PAGE + 1),
+          .bind(id, since(id), COLLECTION_PAGE + 1),
       ),
     ]);
     const seq = results[0]!.results[0]!['seq'] as number;
     const out: Record<string, FriendEntries> = {};
     let room = COLLECTION_PAGE;
-    friends.forEach(({ friend_id }, i) => {
+    people.forEach((id, i) => {
       const rows = results[i + 1]!.results;
       const kept = rows.slice(0, room);
       room -= kept.length;
       const hasMore = rows.length > kept.length;
-      out[friend_id] = {
-        changes: kept.map((row) => ({
-          id: row['id'] as string,
-          bggId: row['bgg_id'] as number,
-          list: row['list'] as string,
-          name: row['name'] as string,
-          kind: row['kind'] as string,
-          deleted: row['deleted'] === 1,
-          createdAt: row['created_at'] as string,
-          updatedAt: row['updated_at'] as string,
-        })),
-        cursor: hasMore ? ((kept.at(-1)?.['updated_seq'] as number | undefined) ?? since(friend_id)) : seq,
+      const common = (row: Record<string, unknown>) => ({
+        id: row['id'] as string,
+        bggId: row['bgg_id'] as number,
+        deleted: row['deleted'] === 1,
+        createdAt: row['created_at'] as string,
+        updatedAt: row['updated_at'] as string,
+      });
+      out[id] = {
+        changes: kept
+          .filter((row) => row['rating'] === null)
+          .map((row) => ({ ...common(row), list: row['list'] as string, name: row['name'] as string, kind: row['kind'] as string })),
+        ratings: kept.filter((row) => row['rating'] !== null).map((row) => ({ ...common(row), rating: row['rating'] as number })),
+        cursor: hasMore ? ((kept.at(-1)?.['updated_seq'] as number | undefined) ?? since(id)) : seq,
         hasMore,
       };
     });

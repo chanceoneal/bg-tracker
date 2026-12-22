@@ -1,6 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
+import { nightTitle } from '../../nights/night-text';
+import { NightsService } from '../../nights/nights.service';
+import { AuthService } from '../../services/auth.service';
 import { GameThumbComponent } from '../game-thumb';
 import { Clock } from '../clock';
 import { playerNames, resultText, runningText, shortDate } from '../play-summary';
@@ -33,7 +36,18 @@ import { ui } from '../ui';
         </ul>
       }
 
-      <a routerLink="/play/new" [class]="ui.primary" class="mt-4">
+      @for (night of nights.open(); track night.id) {
+        <a [routerLink]="['/night', night.id]" [class]="ui.primary" class="mt-4 min-h-14!">
+          <i class="fa-solid fa-dice" aria-hidden="true"></i>
+          <span class="min-w-0 wrap-anywhere">{{ title(night, me) }} · {{ night.people.length }} {{ night.people.length === 1 ? 'person' : 'people' }}</span>
+          <i class="fa-solid fa-chevron-right text-xs" aria-hidden="true"></i>
+        </a>
+      } @empty {
+        <a routerLink="/night/new" [class]="ui.primary" class="mt-4">
+          <i class="fa-solid fa-dice" aria-hidden="true"></i>Start game night
+        </a>
+      }
+      <a routerLink="/play/new" [class]="ui.secondary" class="mt-2 min-h-12!">
         <i class="fa-solid fa-plus" aria-hidden="true"></i>Log a play
       </a>
 
@@ -119,6 +133,9 @@ import { ui } from '../ui';
 })
 export class PlayTabComponent {
   protected readonly plays = inject(PlaysService);
+  protected readonly nights = inject(NightsService);
+  protected readonly me = inject(AuthService).user()?.id ?? '';
+  protected readonly title = nightTitle;
   private readonly router = inject(Router);
   protected readonly ui = ui;
   protected readonly now = inject(Clock).now();

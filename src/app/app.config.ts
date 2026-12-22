@@ -4,6 +4,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideServiceWorker } from '@angular/service-worker';
 
 import { DetailsLoader } from './collection/details-loader';
+import { NightsService } from './nights/nights.service';
 import { PhotoUploader } from './photos/photo-uploader';
 import { PlaceholderPlays } from './plays/placeholder-plays';
 import { authInterceptor } from './services/auth.interceptor';
@@ -25,6 +26,7 @@ export const appConfig: ApplicationConfig = {
       inject(DetailsLoader).start();
       inject(PlaceholderPlays).start();
       inject(PhotoUploader).start();
+      inject(NightsService).start();
       inject(AppUpdate).start();
     }),
     provideServiceWorker('ngsw-worker.js', {

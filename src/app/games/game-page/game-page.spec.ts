@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { CollectionService } from '../../collection/collection.service';
 import { CollectionEntry, ListName } from '../../collection/collection.types';
+import { FriendsService } from '../../friends/friends.service';
 import { PageTitle } from '../../shell/page-title';
 import { CachedGame } from '../../sync/app-db';
 import { DbService } from '../../sync/db.service';
@@ -56,7 +57,8 @@ describe('GamePageComponent', () => {
 
   beforeEach(() => {
     online = signal(true);
-    db = signal({});
+    const none = { toArray: async () => [] };
+    db = signal({ ratings: none, friend_ratings: none });
     copies = new Map();
     entries = signal<CollectionEntry[] | undefined>([]);
     games = signal(new Map());
@@ -72,6 +74,7 @@ describe('GamePageComponent', () => {
         ]),
         { provide: NetworkService, useValue: { online } },
         { provide: DbService, useValue: { db } },
+        { provide: FriendsService, useValue: { friends: signal([]) } },
         {
           provide: CollectionService,
           useFactory: () => ({
