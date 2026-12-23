@@ -80,4 +80,17 @@ describe('AppDb', () => {
     expect([await db.friend_ratings.count(), await db.game_nights.count()]).toEqual([0, 0]);
     db.close();
   });
+
+  it('upgrading from version 5 pulls everything again, for scoresheets', async () => {
+    const old = new Dexie('bg-tracker-old');
+    old.version(5).stores({ plays: 'id, status, playedOn, bggId, placeholderId, createdAt', meta: 'key' });
+    await old.table('plays').add({ id: 'x', status: 'finished', playedOn: '2026-12-21', players: [] });
+    await old.table('meta').bulkAdd([{ key: 'cursor', value: 40 }, { key: 'friendCursors', value: { B: 9 } }]);
+    old.close();
+
+    const db = new AppDb('old');
+    expect((await db.meta.toArray()).map(m => m.key)).toEqual(['friendCursors']);
+    expect([await db.plays.count(), await db.scoresheets.count()]).toEqual([1, 0]);
+    db.close();
+  });
 });

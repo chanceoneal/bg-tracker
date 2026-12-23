@@ -1,6 +1,6 @@
 import { InjectionToken, Injectable, Injector, inject } from '@angular/core';
 
-import { DEVICE_FIELDS, OutboxEntry, SyncedTableName } from './app-db';
+import { DEVICE_FIELDS, LATER_FIELDS, OutboxEntry, SyncedTableName } from './app-db';
 import { DbService } from './db.service';
 import { liveSignal } from './live-signal';
 
@@ -69,7 +69,10 @@ function toOutbox(change: Change): OutboxEntry {
   const record: OutboxEntry['record'] = { id: recordId };
   if (change.op === 'upsert') {
     // JSON drops undefined, and the server refuses a record with a field missing.
-    for (const field of DEVICE_FIELDS[change.table]) record[field] = change.record[field] ?? null;
+    for (const field of DEVICE_FIELDS[change.table]) {
+      if (change.record[field] === undefined && LATER_FIELDS.has(field)) continue;
+      record[field] = change.record[field] ?? null;
+    }
   }
   return {
     mutationId: crypto.randomUUID(),

@@ -2,6 +2,7 @@ import { sValidator } from '@hono/standard-validator';
 import { Hono, type MiddlewareHandler } from 'hono';
 import * as v from 'valibot';
 import type { AppEnv } from '../env.js';
+import { ApiError } from '../errors.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { limitPerUser } from '../middleware/rate-limit.js';
 import { rejectInvalid } from '../validation.js';
@@ -25,6 +26,11 @@ export const friendsRoutes = new Hono<AppEnv>()
   .post('/collections', sValidator('json', collectionsSchema, rejectInvalid), async (c) =>
     c.json({ friends: await service(c.env).collections(c.get('user').userId, c.req.valid('json').cursors) }),
   )
+  .get('/scoresheets/:bggId', async (c) => {
+    const raw = c.req.param('bggId');
+    if (!/^[1-9]\d{0,8}$/.test(raw)) throw new ApiError('Invalid game', 400);
+    return c.json({ sheets: await service(c.env).scoresheets(c.get('user').userId, Number(raw)) });
+  })
   .post('/requests', limit, sValidator('json', requestSchema, rejectInvalid), async (c) => {
     await service(c.env).request(c.get('user').userId, c.req.valid('json').username);
     return c.body(null, 204);

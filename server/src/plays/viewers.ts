@@ -87,7 +87,7 @@ export function sharedPlaysStatement(db: D1Database, userId: string, since: numb
     .prepare(
       `SELECT v.play_id AS id, v.player_id, v.updated_seq, v.removed, p.user_id, u.username AS logged_by, p.status, p.bgg_id,
               p.game_name, p.played_on, p.setup_started_at, p.game_started_at, p.ended_at, p.pauses, p.scoring, p.coop_result,
-              p.players, p.created_at, p.updated_at,
+              p.players, p.sheet, p.created_at, p.updated_at,
               (SELECT json_group_array(json_object('id', ph.id, 'width', ph.width, 'height', ph.height, 'bytes', ph.bytes,
                                                    'takenAt', ph.taken_at, 'uploaded', ph.uploaded))
                FROM play_photos ph WHERE ph.play_id = p.id AND ph.user_id = p.user_id AND ph.deleted = 0) AS photos,
@@ -139,6 +139,7 @@ export function toSharedPlay(row: Record<string, unknown>): { id: string; userId
       team,
       won,
     })),
+    sheet: typeof row['sheet'] === 'string' ? JSON.parse(row['sheet']) : null,
     photos: JSON.parse(row['photos'] as string),
   };
 }

@@ -64,7 +64,8 @@ export class PlayFlowComponent {
   protected readonly ui = ui;
   protected readonly now = inject(Clock).now();
 
-  protected readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map(params => params.get('id') ?? '')), {
+  private readonly route = inject(ActivatedRoute);
+  protected readonly id = toSignal(this.route.paramMap.pipe(map(params => params.get('id') ?? '')), {
     initialValue: '',
   });
   protected readonly play = computed(() => this.source()());
@@ -132,7 +133,8 @@ export class PlayFlowComponent {
     effect(() => {
       this.id();
       untracked(() => {
-        this.view.set('auto');
+        // `?step=scores` comes back from changing the scoresheet.
+        this.view.set(this.route.snapshot.queryParamMap.get('step') === 'scores' ? 'scores' : 'auto');
         this.chosenRating.set(undefined);
       });
     });
@@ -168,7 +170,7 @@ export class PlayFlowComponent {
     await this.run(() =>
       this.plays.update(this.id(), play => {
         const chosen = play.scoring === 'coop' ? play.coopResult !== null : play.players.some(p => p.won);
-        return chosen ? play : applyResult(play, suggestWinners(play.players, play.scoring), null);
+        return chosen ? play : applyResult(play, suggestWinners(play.players, play.scoring, play.sheet), null);
       }),
     );
     this.view.set('finish');

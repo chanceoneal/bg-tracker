@@ -66,7 +66,7 @@ export class ResultEditorComponent {
   private readonly winners = computed(() => new Set(this.play().players.filter(p => p.won).map(p => p.id)));
   /** The winners shown are the ones the scores point to. */
   protected readonly suggested = computed(() => {
-    const suggestion = suggestWinners(this.play().players, this.play().scoring);
+    const suggestion = suggestWinners(this.play().players, this.play().scoring, this.play().sheet);
     const winners = this.winners();
     return suggestion.size > 0 && suggestion.size === winners.size && [...suggestion].every(id => winners.has(id));
   });

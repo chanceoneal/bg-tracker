@@ -93,7 +93,8 @@ export class PlaysService {
 
   /**
    * Creates a play in progress, so it survives a restart from the first tap. Players start as those
-   * of the `night` it is started from, else of the user's last play, or just the user; scoring as the last finished play of this game.
+   * of the `night` it is started from, else of the user's last play, or just the user; scoring as the game's
+   * scoresheet says, else as the last finished play of this game.
    */
   async start(game: PlayGame, gameName: string, night?: { id: string; people: { userId: string | null; name: string }[] }): Promise<string> {
     const db = this.dbs.current();
@@ -107,12 +108,15 @@ export class PlaysService {
     }
     const now = new Date();
     const id = crypto.randomUUID();
-    await db.transaction('rw', [db.plays, db.guests, db.friend_links, db.outbox], async () => {
+    await db.transaction('rw', [db.plays, db.guests, db.friend_links, db.scoresheets, db.outbox], async () => {
       const all = await db.plays.toArray();
       const last = all.reduce<Play | null>((a, b) => (!a || (b.createdAt ?? '') > (a.createdAt ?? '') ? b : a), null);
       const sameGame = all
         .filter(p => p.status === 'finished' && (game.bggId !== undefined ? p.bggId === game.bggId : p.placeholderId === game.placeholderId))
         .sort(newest)[0];
+      const sheet = game.bggId !== undefined
+        ? await db.scoresheets.where('bggId').equals(game.bggId).first()
+        : await db.scoresheets.where('placeholderId').equals(game.placeholderId).first();
       const me: PlayPlayer = { id: '', userId: null, guestId: null, isMe: true, name: user.username, score: null, team: null, won: false };
       const people = atNight.length ? atNight : last?.players.length ? await asFriends(db, last.players) : [me];
       const players = people.map(p => ({
@@ -134,11 +138,12 @@ export class PlaysService {
         gameStartedAt: null,
         endedAt: null,
         pauses: [],
-        scoring: sameGame?.scoring ?? 'highest',
+        scoring: sheet?.scoring ?? sameGame?.scoring ?? 'highest',
         coopResult: null,
         players,
         notes: null,
         nightId: night?.id ?? null,
+        sheet: null,
         createdAt: now.toISOString(),
         updatedAt: now.toISOString(),
       };
@@ -187,6 +192,7 @@ export class PlaysService {
         pauses: [],
         scoring: 'none',
         coopResult: null,
+        sheet: null,
         players: play.players.map(p => ({ ...p, score: null, team: null, won: false })),
       }),
       null,

@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import { GAME_KINDS, LIST_NAMES } from '../collection/types.js';
 import { guestSchema, playMarkSchema, playPhotoSchema, playSchema, ratingSchema } from '../plays/schemas.js';
+import { scoresheetSchema } from '../plays/sheet-schemas.js';
 
 /** A table whose records sync between devices and the server. Later pieces register more. */
 export type SyncedTable = {
@@ -10,6 +11,8 @@ export type SyncedTable = {
   fields: Record<string, string>;
   /** Fields stored as JSON text: stringified on push, parsed on pull. The schema checks the parsed value. */
   json?: string[];
+  /** Fields newer than the oldest app in use: a push without one keeps what is stored, while null clears it. */
+  keepIfMissing?: string[];
   /** API field to column, for fields only the server sets: returned on pull, never written by a push. */
   serverFields?: Record<string, string>;
   /** What a device may write. Keys outside the schema are dropped. */
@@ -79,8 +82,10 @@ const plays: SyncedTable = {
     players: 'players',
     notes: 'notes',
     nightId: 'night_id',
+    sheet: 'sheet',
   },
-  json: ['pauses', 'players'],
+  json: ['pauses', 'players', 'sheet'],
+  keepIfMissing: ['sheet'],
   schema: playSchema,
   ...ownerOnly,
 };
@@ -92,6 +97,15 @@ const ratings: SyncedTable = {
   name: 'ratings',
   fields: { bggId: 'bgg_id', rating: 'rating', ratedAt: 'rated_at' },
   schema: ratingSchema,
+  ...ownerOnly,
+};
+
+/** One per user and game, with an ID the device derives. */
+const scoresheets: SyncedTable = {
+  name: 'scoresheets',
+  fields: { bggId: 'bgg_id', placeholderId: 'placeholder_id', scoring: 'scoring', rows: 'rows' },
+  json: ['rows'],
+  schema: scoresheetSchema,
   ...ownerOnly,
 };
 
@@ -122,5 +136,5 @@ const friendLinks: SyncedTable = {
 };
 
 export const SYNCED_TABLES: Record<string, SyncedTable> = Object.fromEntries(
-  [placeholderGames, collectionEntries, plays, guests, ratings, playPhotos, playMarks, friendLinks].map((table) => [table.name, table]),
+  [placeholderGames, collectionEntries, plays, guests, ratings, playPhotos, playMarks, scoresheets, friendLinks].map((table) => [table.name, table]),
 );

@@ -62,5 +62,7 @@ describe('likely duplicates', () => {
     const full = play({ gameStartedAt: at(18), endedAt: at(19), notes: 'n', players: [player({ score: 3 })] });
     expect(onlyIn(full, 2, theirs())).toEqual(['scores', 'times', 'notes', '2 photos']);
     expect(onlyIn(play(), 0, full)).toEqual([]);
+    const sheet = { rows: [], rounds: 1, off: [], values: {} };
+    expect(onlyIn({ ...full, sheet }, 0, { ...full, notes: null })).toEqual(['scoresheet', 'notes']);
   });
 });

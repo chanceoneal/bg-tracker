@@ -32,6 +32,7 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 
 - `/api/sync/push` and `/pull` work on tables registered in `src/sync/tables.ts`. To sync a new table, add its migration (with `user_id`, `updated_seq`, `deleted`) and append a `SyncedTable` (name, writable fields, schema, `canWrite`, `visibility`) to `SYNCED_TABLES`. No route changes.
 - `json: [field]` stores a field as JSON text: stringified on push, parsed on pull, and validated in its parsed shape. `serverFields` lists columns only the server sets: pull returns them, a push never writes them, and a new row gets the column's default.
+- A field added to a table later goes in `keepIfMissing`: an app version that doesn't know it leaves it out, and the push then keeps the stored value. An explicit null clears it.
 - The upsert only updates a row of the same `user_id`. A table several people may write needs its own rule there, not just in `canWrite`.
 - `friend_links` is read-only for devices (`canWrite` is always false). `shared_plays` in a pull isn't a table: it is read from `play_viewers` (see "Friends and shared plays").
 - Records of one user must never share an `updated_seq`: a pull page can end between them and the rest would be skipped. A statement that changes many rows gives each its own number.
@@ -43,6 +44,12 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 
 - Plays, guests, ratings and photo records are synced tables (`src/plays/schemas.ts` holds their rules). A play's players and pauses are JSON fields. Ratings have one record per user and game, with an ID the device derives.
 - `PUT /api/photos/:id` stores a play photo's JPEG (at most 3 MB) in R2 (`PHOTOS`, bucket `bg-tracker-photos`) under `photos/<userId>/<id>.jpg`. Its `play_photos` record must already have synced: 404 without it, 410 once it is deleted. The upload sets the record's server field `uploaded` with a new sequence number, so other devices learn it arrived. `GET /api/photos/:id` serves it to its owner and the play's viewers, `private` and `nosniff`. `PHOTOS_LIMITER` allows 60 photo requests a minute per user.
+
+## Scoresheets
+
+- `scoresheets` is a synced table, one record per user and game or placeholder. A play's `sheet` is its own copy of the rows with the values entered (`src/plays/sheet-schemas.ts`), so changing a sheet never touches a play.
+- The totals are in each player's `score`. Never refuse a play because its sheet doesn't add up: the device would drop it. Values for unknown players and rows are left out.
+- `GET /api/friends/scoresheets/:bggId` returns friends' sheets to copy. People at a game night who aren't friends are never included, unlike in `/api/friends/collections`.
 
 ## Friends and shared plays
 

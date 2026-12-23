@@ -176,6 +176,8 @@ Flow: **choose game → Start setup ⏱ → Start game ⏱ → scores → Finish
 
 **Left to its design:** the kinds of rows needed (number, per-round, negative, a fixed set of choices, tie-breakers); whether sheets are shared with friends or the whole app; editing a sheet after plays have used it.
 
+**Design:** [2026-12-22-piece-6-scoresheets-design.md](2026-12-22-piece-6-scoresheets-design.md).
+
 ### 7. Stats and history
 
 **What it gives the user:** look back, mostly on a computer.
