@@ -59,7 +59,7 @@ export class Placeholders {
       const current = await db.placeholder_games.get(id);
       if (!current) throw new Error(`Placeholder ${id} not found`);
       const next = { ...current, ...fields };
-      const moves = next.matchedBggId && next.matchedBggId !== current.matchedBggId 
+      const moves = next.matchedBggId && next.matchedBggId !== current.matchedBggId
         ? [...(await movePlays(db, id, next.matchedBggId)), ...(await moveSheet(db, id, next.matchedBggId, sheetId!))]
         : [];
       // apply reads the current database synchronously when called, so this check leaves no gap.

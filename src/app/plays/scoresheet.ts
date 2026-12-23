@@ -187,4 +187,3 @@ export function rowText(row: SheetRow): string {
   ];
   return parts.filter(p => p).join(' · ');
 }
-
