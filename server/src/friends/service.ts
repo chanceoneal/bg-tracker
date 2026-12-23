@@ -163,6 +163,20 @@ export class FriendsService {
     return out;
   }
 
+  /** Friends' scoresheets for a game. Only friends', also during a game night. */
+  async scoresheets(userId: string, bggId: number): Promise<{ friendId: string; friendName: string; scoring: string; rows: unknown[] }[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT f.friend_id, u.username, s.scoring, s.rows
+         FROM friend_links f JOIN scoresheets s ON s.user_id = f.friend_id JOIN users u ON u.id = f.friend_id
+         WHERE f.user_id = ? AND f.status = 'friends' AND f.deleted = 0 AND s.bgg_id = ? AND s.deleted = 0
+         ORDER BY u.username COLLATE NOCASE`,
+      )
+      .bind(userId, bggId)
+      .all<{ friend_id: string; username: string; scoring: string; rows: string }>();
+    return results.map((r) => ({ friendId: r.friend_id, friendName: r.username, scoring: r.scoring, rows: JSON.parse(r.rows) as unknown[] }));
+  }
+
   /** The exact username, or the only one that differs from it in case alone. */
   private async findUser(username: string): Promise<string | null> {
     const { results } = await this.db

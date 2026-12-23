@@ -1,13 +1,16 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
 
+import { SheetTableComponent } from './editors/sheet-table';
 import { HistoryPlay } from './play.types';
+import { ranks } from './play-result';
 import { resultText } from './play-summary';
 import { formatMinutes, gameSeconds, setupSeconds } from './play-times';
 import { ui } from './ui';
 
-/** A finished play, read-only: result, players with their scores, and times. */
+/** A finished play, read-only: result, players with their scores, times, and the scoresheet on request. */
 @Component({
   selector: 'app-play-details',
+  imports: [SheetTableComponent],
   template: `
     <div [class]="ui.card">
       @if (result(); as text) {
@@ -26,11 +29,21 @@ import { ui } from './ui';
       </ul>
       <p class="border-t border-gray-200 px-3.5 py-2.5 text-[13px] dark:border-gray-700" [class]="ui.muted">{{ times() }}</p>
     </div>
+    @if (play().sheet; as sheet) {
+      <button type="button" [class]="ui.quiet" [attr.aria-expanded]="open()" (click)="open.set(!open())">
+        {{ open() ? 'Hide scoresheet' : 'See scoresheet' }}
+      </button>
+      @if (open()) {
+        <app-sheet-table [players]="play().players" [sheet]="sheet" [ranks]="ranks()" />
+      }
+    }
   `,
 })
 export class PlayDetailsComponent {
   readonly play = input.required<HistoryPlay>();
   protected readonly ui = ui;
+  protected readonly open = signal(false);
+  protected readonly ranks = computed(() => ranks(this.play().players, this.play().scoring, this.play().sheet));
   protected readonly result = computed(() => resultText(this.play()));
   protected readonly times = computed(() => {
     const now = new Date();

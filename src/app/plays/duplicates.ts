@@ -69,11 +69,12 @@ export function findDuplicates(
   return found.sort((a, b) => Number(a.mine === null) - Number(b.mine === null));
 }
 
-/** What would be lost by keeping only `other`: scores, times, notes and photos it doesn't have. */
+/** What would be lost by keeping only `other`: scores, scoresheet, times, notes and photos it doesn't have. */
 export function onlyIn(play: HistoryPlay, photos: number, other: HistoryPlay): string[] {
   const scored = (p: HistoryPlay) => p.players.some(player => player.score !== null);
   const lost: string[] = [];
   if (scored(play) && !scored(other)) lost.push('scores');
+  if (play.sheet && !other.sheet) lost.push('scoresheet');
   if (play.gameStartedAt && play.endedAt && !(other.gameStartedAt && other.endedAt)) lost.push('times');
   if (play.notes) lost.push('notes');
   if (photos > 0) lost.push(photos === 1 ? '1 photo' : `${photos} photos`);

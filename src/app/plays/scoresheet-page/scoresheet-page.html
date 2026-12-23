@@ -1,0 +1,125 @@
+<div [class]="ui.narrow">
+  @if (!loaded()) {
+    <p class="sr-only">Loading</p>
+  } @else {
+    @if (bases().length > 0 && !saved()) {
+      <p class="mt-2 text-[13px]" [class]="ui.muted">
+        This is an expansion. Put its rows on the base game’s scoresheet as optional rows:
+        @for (base of bases(); track base.bggId; let last = $last) {
+          <a [routerLink]="['/games', base.bggId, 'scoresheet']" class="font-semibold text-blue-600 dark:text-blue-400">{{ base.name }}</a>{{ last ? '.' : ', ' }}
+        }
+      </p>
+    }
+
+    @if (game().bggId; as bggId) {
+      <app-sheet-offers [bggId]="bggId" [current]="saved()" (use)="use($event)" />
+    }
+
+    <fieldset class="mt-4">
+      <legend class="mb-2 text-[13px] font-semibold" [class]="ui.muted">How is it won?</legend>
+      <div class="flex flex-wrap gap-2">
+        @for (option of scorings; track option.value) {
+          <button type="button" [class]="ui.chip + ' ' + (scoring() === option.value ? ui.chipOn : ui.chipOff)"
+            [attr.aria-pressed]="scoring() === option.value" (click)="setScoring(option.value)">{{ option.label }}</button>
+        }
+      </div>
+    </fieldset>
+
+    <h2 [class]="ui.heading">Rows</h2>
+    <p class="mb-2 text-[13px]" [class]="ui.muted">What you score, such as “Birds” or “Eggs”. They are added up for you.</p>
+    <ul class="flex flex-col gap-2">
+      @for (row of rows(); track row.id; let i = $index; let first = $first; let last = $last) {
+        @let named = row.name || 'row ' + (i + 1);
+        <li class="p-2" [class]="ui.card">
+          <div class="flex items-center gap-1">
+            <input [id]="'row-' + row.id" type="text" autocomplete="off" [maxLength]="maxLabel" [class]="ui.input" class="min-w-0 flex-1"
+              [attr.aria-label]="'Name of row ' + (i + 1)" [placeholder]="'Row ' + (i + 1)" [value]="row.name"
+              (input)="change(row, { name: text($event) })" (keydown.enter)="last && rows().length < maxRows && add()" />
+            <button type="button" [class]="icon" [disabled]="first" [attr.aria-label]="'Move ' + named + ' up'" (click)="move(i, -1)">
+              <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
+            </button>
+            <button type="button" [class]="icon" [disabled]="last" [attr.aria-label]="'Move ' + named + ' down'" (click)="move(i, 1)">
+              <i class="fa-solid fa-arrow-down" aria-hidden="true"></i>
+            </button>
+            <button type="button" [class]="icon" [attr.aria-label]="'Settings of ' + named" [attr.aria-expanded]="open() === row.id"
+              (click)="open.set(open() === row.id ? null : row.id)">
+              <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+            </button>
+            <button type="button" [class]="icon" [attr.aria-label]="'Delete ' + named" (click)="remove(row)">
+              <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+          </div>
+          @if (open() !== row.id) {
+            @if (rowText(row); as text) {
+              <p class="px-1 pt-1.5 text-[13px] wrap-anywhere" [class]="ui.muted">{{ text }}</p>
+            }
+          } @else {
+            <div class="flex flex-col gap-2 px-1 pt-3 pb-1">
+              <label class="flex items-center gap-3">
+                <span class="flex-1">Kind</span>
+                <select [class]="ui.input" (change)="setKind(row, $event)">
+                  @for (kind of kinds; track kind.value) {
+                    <option [value]="kind.value" [selected]="kind.value === row.kind">{{ kind.label }}</option>
+                  }
+                </select>
+              </label>
+              @if (row.kind === 'count') {
+                <div class="flex items-center gap-3">
+                  <span class="flex-1">Points for each</span>
+                  <app-score-input class="w-24" [value]="row.points" [label]="'Points for each of ' + named"
+                    (entered)="change(row, { points: $event })" (refused)="badPoints()" />
+                </div>
+              }
+              @if (row.kind === 'choice') {
+                @for (option of row.options; track option.id; let n = $index) {
+                  <div class="flex items-center gap-1">
+                    <input type="text" autocomplete="off" [maxLength]="maxLabel" [class]="ui.input" class="min-w-0 flex-1"
+                      [attr.aria-label]="'Choice ' + (n + 1) + ' of ' + named" [value]="option.label"
+                      (input)="setOption(row, option, { label: text($event) })" />
+                    <app-score-input class="w-20" [value]="option.points" [label]="'Points for choice ' + (n + 1) + ' of ' + named"
+                      (entered)="setOption(row, option, { points: $event ?? 0 })" (refused)="badPoints()" />
+                    <button type="button" [class]="icon" [disabled]="row.options.length <= 2" [attr.aria-label]="'Delete choice ' + (n + 1) + ' of ' + named"
+                      (click)="removeOption(row, option)"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                  </div>
+                }
+                @if (row.options.length < maxOptions) {
+                  <button type="button" [class]="ui.quiet" (click)="addOption(row)">Add a choice</button>
+                }
+              }
+              @if (row.kind === 'tiebreak') {
+                <p class="text-[13px]" [class]="ui.muted">Not added to the total. It suggests who wins when totals are equal.</p>
+                <label class="flex min-h-11 items-center gap-2">
+                  <input type="checkbox" class="size-5" [checked]="row.lowestWins" (change)="change(row, { lowestWins: checked($event) })" />
+                  The lowest wins the tie
+                </label>
+              } @else {
+                <label class="flex min-h-11 items-center gap-2">
+                  <input type="checkbox" class="size-5" [checked]="row.perRound" (change)="change(row, { perRound: checked($event) })" />
+                  Filled in every round
+                </label>
+              }
+              <label class="flex min-h-11 items-center gap-2">
+                <input type="checkbox" class="size-5" [checked]="row.optional" (change)="change(row, { optional: checked($event) })" />
+                Optional, such as for an expansion
+              </label>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+    <button type="button" [class]="ui.secondary" class="mt-2 w-full" [disabled]="rows().length >= maxRows" (click)="add()">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i>Add a row
+    </button>
+
+    @if (error()) {
+      <p [class]="ui.error" role="alert">{{ error() }}</p>
+    }
+    <div class="mt-5 flex flex-col gap-2">
+      <button type="button" [class]="ui.primary" [disabled]="busy()" (click)="save()">Save scoresheet</button>
+      <button type="button" [class]="ui.quiet" (click)="leave()">Cancel</button>
+      @if (saved()) {
+        <button type="button" [class]="ui.danger" [disabled]="busy()" (click)="delete()">Delete scoresheet</button>
+      }
+    </div>
+  }
+</div>

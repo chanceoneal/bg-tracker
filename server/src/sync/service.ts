@@ -84,11 +84,13 @@ export function upsertStatement(
     const value = record[field] ?? null;
     return json.has(field) && value !== null ? JSON.stringify(value) : value;
   });
+  const kept = new Set((table.keepIfMissing ?? []).filter((field) => record[field] === undefined).map((field) => table.fields[field]));
+  const updated = columns.filter((c) => !kept.has(c));
   return db
     .prepare(
       `INSERT INTO ${table.name} (id, user_id, ${columns.join(', ')}, updated_seq, deleted, created_at, updated_at) ` +
         `VALUES (?, ?, ${placeholders(columns.length)}, (SELECT seq FROM sync_seq), 0, ?, ?) ` +
-        `ON CONFLICT(id) DO UPDATE SET ${columns.map((c) => `${c} = excluded.${c}`).join(', ')}, ` +
+        `ON CONFLICT(id) DO UPDATE SET ${updated.map((c) => `${c} = excluded.${c}`).join(', ')}, ` +
         `updated_seq = excluded.updated_seq, deleted = 0, updated_at = excluded.updated_at ` +
         `WHERE ${table.name}.user_id = excluded.user_id`,
     )

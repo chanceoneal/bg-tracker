@@ -48,8 +48,52 @@ export type Play = {
   notes: string | null;
   /** The game night it was started from. Missing on older plays. */
   nightId?: string | null;
+  /** The rows it was scored with and what was entered. The totals are in each player's `score`. Missing on older plays. */
+  sheet?: PlaySheet | null;
   createdAt?: string;
   updatedAt: string;
+};
+
+export type SheetScoring = Exclude<Scoring, 'none'>;
+export type RowKind = 'number' | 'count' | 'choice' | 'tiebreak';
+export type SheetOption = { id: string; label: string; points: number };
+
+/** One line of a scoresheet. `points` is only for `count`, `options` for `choice`, `lowestWins` for `tiebreak`. */
+export type SheetRow = {
+  /** Unique within the sheet, and the same in the copies plays keep. */
+  id: string;
+  name: string;
+  kind: RowKind;
+  /** Filled in once per round. Never for a tie-breaker. */
+  perRound: boolean;
+  /** Can be switched off for a play, as for an expansion that isn't used. */
+  optional: boolean;
+  points: number | null;
+  options: SheetOption[];
+  lowestWins: boolean;
+};
+
+/** One per user and game: a BoardGameGeek game or a placeholder. */
+export type Scoresheet = {
+  id: string;
+  bggId: number | null;
+  placeholderId: string | null;
+  scoring: SheetScoring;
+  rows: SheetRow[];
+  createdAt?: string;
+  updatedAt: string;
+};
+
+/** What was entered in a cell: a number, or the ID of a choice. */
+export type SheetValue = number | string | null;
+
+export type PlaySheet = {
+  rows: SheetRow[];
+  rounds: number;
+  /** Optional rows not used in this play. */
+  off: string[];
+  /** Player ID, then row ID, to one value per round. */
+  values: Record<string, Record<string, SheetValue[]>>;
 };
 
 /** A photo of a play someone else logged; it comes with the play. */

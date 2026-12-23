@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { playSheetSchema, twoDecimals, withoutStrays } from './sheet-schemas.js';
 
 export const PLAY_STATUSES = ['in_progress', 'finished'] as const;
 export const SCORINGS = ['highest', 'lowest', 'coop', 'teams', 'none'] as const;
@@ -10,9 +11,6 @@ const uuid = (field: string) => v.pipe(v.string(), v.uuid(`${field} must be a UU
 const timestamp = (field: string) => v.pipe(v.string(), v.isoTimestamp(`${field} must be a timestamp`));
 const positiveInt = (field: string) =>
   v.pipe(v.number(), v.integer(`${field} must be a whole number`), v.minValue(1, `${field} must be positive`));
-
-/** At most two decimals, as the score fields allow. */
-const twoDecimals = (n: number) => Number.isFinite(n) && Math.abs(Math.round(n * 100) - n * 100) < 1e-6;
 
 const isDate = (s: string) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -106,6 +104,8 @@ export const playSchema = v.pipe(
     notes: v.nullable(v.pipe(v.string(), v.maxLength(2000, 'Notes must be at most 2000 characters'))),
     /** The game night it was started from. Never checked: a play isn't refused because its night is over. */
     nightId: v.optional(v.nullable(uuid('nightId')), null),
+    /** Left out by older app versions, which must not clear it: see `keepIfMissing`. */
+    sheet: v.optional(v.nullable(playSheetSchema)),
   }),
   v.check((p) => (p.bggId === null) !== (p.placeholderId === null), 'A play needs either a game or a placeholder, not both'),
   v.check((p) => p.coopResult === null || p.scoring === 'coop', 'coopResult is only for co-op games'),
@@ -120,6 +120,7 @@ export const playSchema = v.pipe(
   v.check((p) => p.scoring === 'teams' || p.players.every((pl) => pl.team === null), 'Teams are only for team games'),
   v.check((p) => timesInOrder(p), 'Play times are out of order'),
   v.check((p) => pausesFit(p), "Pauses must be in order, not overlap and fall inside the play's times"),
+  v.transform((p) => (p.sheet ? { ...p, sheet: withoutStrays(p.sheet, p.players.map((pl) => pl.id)) } : p)),
 );
 
 export const guestSchema = v.object({

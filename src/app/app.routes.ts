@@ -1,4 +1,4 @@
-import { CanMatchFn, Routes } from '@angular/router';
+import { CanDeactivateFn, CanMatchFn, Routes } from '@angular/router';
 import { authGuard } from './services/auth.guard';
 import { ShellComponent } from './shell/shell';
 
@@ -7,6 +7,9 @@ const hasGameId: CanMatchFn = (_route, segments) => {
   const id = segments[1].path;
   return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
 };
+
+/** A screen with unsaved changes asks before it is left. */
+const canLeaveSheet: CanDeactivateFn<{ canLeave(): boolean }> = page => page.canLeave();
 
 // `data.back` puts a back arrow in the frame's header. Its value is where the arrow leads when the
 // page was opened directly; otherwise it leads to the previous page.
@@ -23,6 +26,21 @@ export const routes: Routes = [
         path: 'games',
         loadComponent: () => import('./games/search/search').then(m => m.SearchComponent),
         title: 'Games',
+      },
+      {
+        path: 'games/p/:id/scoresheet',
+        loadComponent: () => import('./plays/scoresheet-page/scoresheet-page').then(m => m.ScoresheetPageComponent),
+        canDeactivate: [canLeaveSheet],
+        title: 'Scoresheet',
+        data: { back: '/games' },
+      },
+      {
+        path: 'games/:bggId/scoresheet',
+        canMatch: [hasGameId],
+        loadComponent: () => import('./plays/scoresheet-page/scoresheet-page').then(m => m.ScoresheetPageComponent),
+        canDeactivate: [canLeaveSheet],
+        title: 'Scoresheet',
+        data: { back: '/games' },
       },
       {
         path: 'games/p/:id',

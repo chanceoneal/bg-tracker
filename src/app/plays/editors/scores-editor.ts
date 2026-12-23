@@ -1,21 +1,24 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
-import { CoopResult, Play, PlayPlayer, SCORINGS, Scoring } from '../play.types';
-import { ranks, teamTotals } from '../play-result';
+import { CoopResult, Play, PlayPlayer, PlaySheet, SCORINGS, Scoring } from '../play.types';
+import { ranks, teamTotals, withScoring } from '../play-result';
 import { PlaysService } from '../plays.service';
+import { SheetContent, addRound, copyForPlay, hasRounds, hasValues, isOn, lastRoundHasValues, removeLastRound, setValue, toggleRow, MAX_ROUNDS } from '../scoresheet';
+import { ScoresheetsService } from '../scoresheets.service';
+import { SheetOffersComponent } from '../sheet-offers';
+import { liveSignal } from '../../sync/live-signal';
 import { ui } from '../ui';
+import { ScoreInputComponent } from './score-input';
+import { SheetEntry, SheetTableComponent } from './sheet-table';
 
-/** A score as typed: empty is null, otherwise a number with at most two decimals. */
-export function parseScore(text: string): number | null | 'invalid' {
-  const clean = text.trim().replace(',', '.');
-  if (clean === '') return null;
-  if (!/^-?\d+(\.\d{1,2})?$/.test(clean)) return 'invalid';
-  return Number(clean);
-}
-
-/** How the game is won, and one score per player, ranked as they are typed. */
+/**
+ * How the game is won, and the scores: on the game's scoresheet when it has one, else one per
+ * player, ranked as they are typed.
+ */
 @Component({
   selector: 'app-scores-editor',
+  imports: [RouterLink, ScoreInputComponent, SheetTableComponent, SheetOffersComponent],
   template: `
     <fieldset>
       <legend class="mb-2 text-[13px] font-semibold" [class]="ui.muted">How is it won?</legend>
@@ -35,34 +38,61 @@ export function parseScore(text: string): number | null | 'invalid' {
           [attr.aria-pressed]="play().coopResult === 'lost'" (click)="setCoop('lost')">We lost</button>
       </div>
       <label class="mt-3 flex min-h-11 items-center gap-2 text-[13px]">
-        <input type="checkbox" class="size-5" [checked]="coopScores()" (change)="coopScores.set(!coopScores())" />
+        <input type="checkbox" class="size-5" [checked]="keepsScore()" (change)="coopScores.set(!keepsScore())" />
         This game keeps a score
       </label>
     }
 
     @if (showScores()) {
-      <ul class="mt-4" [class]="ui.card">
-        @for (player of ordered(); track player.id) {
-          <li [class]="ui.row">
-            <span class="w-6 flex-none text-center font-bold" [class]="rankOf(player) === 1 ? 'text-amber-500' : ui.muted">
-              {{ rankOf(player) ?? '–' }}
-            </span>
-            <span class="min-w-0 flex-1 font-semibold wrap-anywhere">{{ player.name }}</span>
-            @if (play().scoring === 'teams') {
-              <select [class]="ui.input" class="w-28 flex-none text-sm" [attr.aria-label]="player.name + '’s team'"
-                [value]="player.team ?? ''" (change)="setTeam(player, $event)">
-                @for (team of teamNames(); track team) {
-                  <option [value]="team" [selected]="team === player.team">{{ team }}</option>
-                }
-                <option value="__new">New team</option>
-              </select>
+      @if (sheet(); as sheet) {
+        @if (optionalRows().length > 0) {
+          <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Optional rows">
+            @for (row of optionalRows(); track row.id) {
+              <button type="button" [class]="ui.chip + ' ' + (isOn(sheet, row) ? ui.chipOn : ui.chipOff)"
+                [attr.aria-pressed]="isOn(sheet, row)" (click)="toggle(row.id)">{{ row.name }}</button>
             }
-            <input type="text" inputmode="decimal" autocomplete="off" placeholder="—" [class]="ui.input"
-              class="w-20 flex-none text-right" [attr.aria-label]="player.name + '’s score'"
-              [value]="player.score ?? ''" (change)="setScore(player, $event)" />
-          </li>
+          </div>
         }
-      </ul>
+        <app-sheet-table class="mt-4" [players]="play().players" [sheet]="sheet" [ranks]="ranked()" [editable]="true"
+          (entered)="enter($event)" (refused)="error.set($event)" />
+        @if (rounds()) {
+          <div class="mt-2 flex gap-2">
+            <button type="button" [class]="ui.secondary" class="flex-1" [disabled]="sheet.rounds >= maxRounds" (click)="addRound()">
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>Add round
+            </button>
+            @if (sheet.rounds > 1) {
+              <button type="button" [class]="ui.danger" class="flex-1" (click)="removeRound()">Remove round {{ sheet.rounds }}</button>
+            }
+          </div>
+        }
+      }
+      @if (!sheet() || play().scoring === 'teams') {
+        <ul class="mt-4" [class]="ui.card">
+          @for (player of ordered(); track player.id) {
+            <li [class]="ui.row">
+              <span class="w-6 flex-none text-center font-bold" [class]="rankOf(player) === 1 ? 'text-amber-500' : ui.muted">
+                {{ rankOf(player) ?? '–' }}
+              </span>
+              <span class="min-w-0 flex-1 font-semibold wrap-anywhere">{{ player.name }}</span>
+              @if (play().scoring === 'teams') {
+                <select [class]="ui.input" class="w-28 flex-none text-sm" [attr.aria-label]="player.name + '’s team'"
+                  [value]="player.team ?? ''" (change)="setTeam(player, $event)">
+                  @for (team of teamNames(); track team) {
+                    <option [value]="team" [selected]="team === player.team">{{ team }}</option>
+                  }
+                  <option value="__new">New team</option>
+                </select>
+              }
+              @if (sheet()) {
+                <span class="w-16 flex-none text-right font-semibold tabular-nums">{{ player.score ?? '–' }}</span>
+              } @else {
+                <app-score-input class="w-20 flex-none" [label]="player.name + '’s score'" [value]="player.score"
+                  (entered)="setScore(player, $event)" (refused)="error.set('Scores are numbers with at most two decimals.')" />
+              }
+            </li>
+          }
+        </ul>
+      }
       @if (play().scoring === 'teams' && totals().length > 0) {
         <ul class="mt-2 flex flex-col gap-2" aria-label="Team totals">
           @for (total of totals(); track total.team) {
@@ -77,6 +107,19 @@ export function parseScore(text: string): number | null | 'invalid' {
       @if (unscored().length > 0 && unscored().length < play().players.length) {
         <p class="mt-2 text-[13px]" [class]="ui.muted">{{ unscoredText() }}</p>
       }
+      @if (sheet()) {
+        <div class="mt-1 flex flex-wrap">
+          <button type="button" [class]="ui.quiet" class="flex-1" (click)="justTotals()">Just totals</button>
+          <a [routerLink]="sheetLink()" [queryParams]="{ play: play().id }" [class]="ui.quiet" class="flex-1">Change scoresheet</a>
+        </div>
+      } @else if (gameSheet()) {
+        <button type="button" [class]="ui.quiet" class="mt-1" (click)="mode.set('sheet')">Use the scoresheet</button>
+      } @else if (canMake()) {
+        <a [routerLink]="sheetLink()" [queryParams]="{ play: play().id }" [class]="ui.quiet" class="mt-1">Make a scoresheet</a>
+        @if (play().bggId; as bggId) {
+          <app-sheet-offers [bggId]="bggId" (use)="copy($event)" />
+        }
+      }
     }
     @if (error()) {
       <p [class]="ui.error" role="alert">{{ error() }}</p>
@@ -89,14 +132,56 @@ export class ScoresEditorComponent {
   protected readonly ui = ui;
   protected readonly scorings = SCORINGS;
   protected readonly error = signal('');
-  protected readonly coopScores = signal(false);
+  private readonly sheets = inject(ScoresheetsService);
+  protected readonly isOn = isOn;
+  protected readonly maxRounds = MAX_ROUNDS;
+  private readonly playId = computed(() => this.play().id);
+  /** Whether a co-op game shows scores; undefined until the user says. */
+  protected readonly coopScores = linkedSignal<string, boolean | undefined>({ source: this.playId, computation: () => undefined });
+  /** Scoresheet or just totals; null until the user chooses. */
+  protected readonly mode = linkedSignal<string, 'sheet' | 'totals' | null>({ source: this.playId, computation: () => null });
+
+  protected readonly gameSheet = computed(() => this.sheets.find(this.play()));
+  /**
+   * The sheet on screen: the play's own copy, or before anything is entered the game's. Scores typed
+   * without a sheet stay plain totals until the user asks for it.
+   */
+  protected readonly sheet = computed(() => {
+    const { sheet, players } = this.play();
+    if (sheet) return sheet;
+    const mode = this.mode();
+    const [game, plays] = [this.gameSheet(), this.plays.plays()];
+    if (!game || plays === undefined || mode === 'totals' || (mode === null && players.some(p => p.score !== null))) return null;
+    return copyForPlay(game, this.lastOff());
+  });
+  /** The optional rows left out the last time this game was played with a sheet. */
+  private readonly lastOff = computed(() => {
+    const { id, bggId, placeholderId } = this.play();
+    const last = this.plays.finished().find(p => p.id !== id && p.sheet && p.bggId === bggId && p.placeholderId === placeholderId);
+    return last?.sheet?.off ?? [];
+  });
+  protected readonly optionalRows = computed(() => this.sheet()?.rows.filter(r => r.optional) ?? []);
+  protected readonly rounds = computed(() => !!this.sheet() && hasRounds(this.sheet()!));
+  protected readonly sheetLink = computed(() => {
+    const { bggId, placeholderId } = this.play();
+    return bggId !== null ? ['/games', bggId, 'scoresheet'] : ['/games/p', placeholderId, 'scoresheet'];
+  });
+  /** An expansion's rows go on its base game's sheet. */
+  private readonly expansions = liveSignal<Set<number>>(
+    async db => new Set((await db.games.filter(g => g.kind === 'expansion').primaryKeys()) as number[]),
+    new Set(),
+  );
+  protected readonly canMake = computed(() => this.sheets.loaded() && !this.expansions().has(this.play().bggId ?? 0));
+  protected readonly keepsScore = computed(
+    () => this.coopScores() ?? (this.gameSheet()?.scoring === 'coop' || !!this.play().sheet || this.play().players.some(p => p.score !== null)),
+  );
 
   protected readonly showScores = computed(() => {
     const scoring = this.play().scoring;
     if (scoring === 'none') return false;
-    return scoring !== 'coop' || this.coopScores() || this.play().players.some(p => p.score !== null);
+    return scoring !== 'coop' || this.keepsScore();
   });
-  private readonly ranked = computed(() => ranks(this.play().players, this.play().scoring));
+  protected readonly ranked = computed(() => ranks(this.play().players, this.play().scoring, this.play().sheet));
   /** Ranked players first, by rank; the rest in the order they were added. */
   protected readonly ordered = computed(() => {
     const r = this.ranked();
@@ -119,29 +204,59 @@ export class ScoresEditorComponent {
   }
 
   protected setScoring(scoring: Scoring): Promise<void> {
-    return this.change(play => {
-      if (play.scoring === scoring) return play;
-      const players = play.players.map((p, i) => ({
-        ...p,
-        won: false,
-        team: scoring === 'teams' ? (p.team ?? `Team ${(i % 2) + 1}`) : null,
-      }));
-      return { ...play, scoring, coopResult: null, players };
-    });
+    return this.change(play => withScoring(play, scoring));
   }
 
   protected setCoop(result: CoopResult): Promise<void> {
     return this.change(play => ({ ...play, coopResult: result, players: play.players.map(p => ({ ...p, won: result === 'won' })) }));
   }
 
-  protected setScore(player: PlayPlayer, event: Event): Promise<void> {
-    const field = event.target as HTMLInputElement;
-    const score = parseScore(field.value);
-    if (score === 'invalid') {
-      this.error.set('Scores are numbers with at most two decimals.');
-      field.value = player.score === null ? '' : String(player.score);
-      return Promise.resolve();
+  protected enter({ playerId, row, round, value }: SheetEntry): Promise<void> {
+    return this.changeSheet((play, sheet) => setValue(play, sheet, playerId, row, round, value));
+  }
+
+  protected toggle(rowId: string): Promise<void> {
+    return this.changeSheet((play, sheet) => toggleRow(play, sheet, rowId));
+  }
+
+  protected addRound(): Promise<void> {
+    return this.changeSheet(addRound);
+  }
+
+  protected async removeRound(): Promise<void> {
+    const sheet = this.sheet()!;
+    if (lastRoundHasValues(sheet) && !confirm(`Remove round ${sheet.rounds} and its scores?`)) return;
+    await this.changeSheet(removeLastRound);
+  }
+
+  /** Back to one score per player. The totals stay. */
+  protected async justTotals(): Promise<void> {
+    const sheet = this.play().sheet;
+    if (sheet && hasValues(sheet) && !confirm('Keep only the totals? What was entered on the scoresheet will be gone.')) return;
+    this.mode.set('totals');
+    if (sheet) await this.change(play => ({ ...play, sheet: null }));
+  }
+
+  /** Makes a friend's sheet the user's own for this game. */
+  protected async copy(content: SheetContent): Promise<void> {
+    this.error.set('');
+    const { id, bggId, placeholderId } = this.play();
+    try {
+      await this.sheets.save({ bggId, placeholderId }, content, id);
+      this.mode.set('sheet');
+    } catch {
+      this.error.set('The scoresheet couldn’t be saved. Try again.');
     }
+  }
+
+  /** The first change gives the play its own copy of the sheet on screen. */
+  private changeSheet(fn: (play: Play, sheet: PlaySheet) => Play): Promise<void> {
+    const shown = this.sheet();
+    if (!shown) return Promise.resolve();
+    return this.change(play => fn(play, play.sheet ?? shown));
+  }
+
+  protected setScore(player: PlayPlayer, score: number | null): Promise<void> {
     return this.change(play => ({ ...play, players: play.players.map(p => (p.id === player.id ? { ...p, score } : p)) }));
   }
 
