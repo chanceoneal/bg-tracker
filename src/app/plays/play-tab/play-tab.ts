@@ -6,14 +6,15 @@ import { NightsService } from '../../nights/nights.service';
 import { AuthService } from '../../services/auth.service';
 import { GameThumbComponent } from '../game-thumb';
 import { Clock } from '../clock';
-import { playerNames, resultText, runningText, shortDate } from '../play-summary';
+import { PlayListComponent } from '../play-list';
+import { playerNames, runningText } from '../play-summary';
 import { PlaysService, RecentGame } from '../plays.service';
 import { ui } from '../ui';
 
 /** `/play`, the home screen: plays in progress, starting a play, and recent plays. */
 @Component({
   selector: 'app-play-tab',
-  imports: [RouterLink, GameThumbComponent],
+  imports: [RouterLink, GameThumbComponent, PlayListComponent],
   template: `
     <div class="nav:max-w-[900px]">
       @if (plays.inProgress().length > 0) {
@@ -76,50 +77,15 @@ import { ui } from '../ui';
         </ul>
       }
 
-      <h2 [class]="ui.heading">Recent plays</h2>
+      <div class="flex items-end justify-between">
+        <h2 [class]="ui.heading">Recent plays</h2>
+        @if (plays.history().length > plays.recent().length) {
+          <a routerLink="/stats/history" class="flex min-h-11 items-center px-1 font-semibold text-blue-600 dark:text-blue-400"
+            aria-label="See all plays">See all</a>
+        }
+      </div>
       @if (plays.recent().length > 0) {
-        <!-- A list on phones, a table from the side menu's width up. -->
-        <ul [class]="ui.card" class="nav:hidden">
-          @for (play of plays.recent(); track play.id) {
-            <li class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
-              <a [routerLink]="['/plays', play.id]" class="flex min-h-14 items-center gap-3 px-3.5 py-2">
-                <app-game-thumb [bggId]="play.bggId" />
-                <span class="min-w-0 flex-1">
-                  <span class="block font-semibold wrap-anywhere">{{ play.gameName }}</span>
-                  <span class="block text-[13px]" [class]="ui.muted">{{ date(play.playedOn) }} · {{ result(play) ?? names(play) }}</span>
-                  @if (play.loggedBy) {
-                    <span class="block text-[13px]" [class]="ui.muted">Logged by {{ play.loggedBy }}</span>
-                  }
-                </span>
-              </a>
-            </li>
-          }
-        </ul>
-        <table [class]="ui.card" class="hidden w-full border-separate border-spacing-0 text-left nav:table">
-          <thead>
-            <tr class="text-[13px]" [class]="ui.muted">
-              <th class="px-3.5 py-2.5 font-semibold">Date</th>
-              <th class="px-3.5 py-2.5 font-semibold">Game</th>
-              <th class="px-3.5 py-2.5 font-semibold">Players</th>
-              <th class="px-3.5 py-2.5 font-semibold">Result</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (play of plays.recent(); track play.id) {
-              <tr class="border-t border-gray-200 dark:border-gray-700">
-                <td class="border-t border-gray-200 px-3.5 py-2.5 whitespace-nowrap dark:border-gray-700">{{ date(play.playedOn) }}</td>
-                <td class="border-t border-gray-200 px-3.5 py-2.5 dark:border-gray-700">
-                  <a [routerLink]="['/plays', play.id]" class="font-semibold text-blue-600 dark:text-blue-400">{{ play.gameName }}</a>
-                  @if (play.loggedBy) {
-                    <span class="block text-[13px]" [class]="ui.muted">Logged by {{ play.loggedBy }}</span>
-                  }
-                </td>
-                <td class="border-t border-gray-200 px-3.5 py-2.5 dark:border-gray-700">{{ names(play) }}</td>
-                <td class="border-t border-gray-200 px-3.5 py-2.5 dark:border-gray-700">{{ result(play) ?? '—' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+        <app-play-list [plays]="plays.recent()" />
       } @else {
         <p class="rounded-[14px] border border-dashed px-4 py-6 text-center text-[13px] border-gray-300 dark:border-gray-700" [class]="ui.muted">
           No plays yet. Log one when you next play.
@@ -142,8 +108,6 @@ export class PlayTabComponent {
   protected readonly error = signal('');
 
   protected names = playerNames;
-  protected result = resultText;
-  protected date = shortDate;
   protected running(play: Parameters<typeof runningText>[0]): string {
     return runningText(play, this.now());
   }

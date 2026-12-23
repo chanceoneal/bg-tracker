@@ -10,6 +10,7 @@ import { PageTitle } from '../../shell/page-title';
 import { CachedGame } from '../../sync/app-db';
 import { DbService } from '../../sync/db.service';
 import { ScoresheetsService } from '../../plays/scoresheets.service';
+import { StatsService } from '../../stats/stats.service';
 import { NetworkService } from '../../sync/network.service';
 import { GameRepository } from '../game-repository';
 import { GamePageComponent } from './game-page';
@@ -77,6 +78,7 @@ describe('GamePageComponent', () => {
         { provide: DbService, useValue: { db } },
         { provide: ScoresheetsService, useValue: { loaded: () => true, find: () => null } },
         { provide: FriendsService, useValue: { friends: signal([]) } },
+        { provide: StatsService, useValue: { counted: signal([]) } },
         {
           provide: CollectionService,
           useFactory: () => ({

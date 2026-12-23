@@ -37,6 +37,7 @@ src/
 │   ├── friends/              # Friends, requests, invite links and a friend's page: FriendsService
 │   ├── nights/               # Game nights: NightsService, the night's screens, and the picker with its pure rules
 │   ├── plays/                # The Play tab, the play flow, saved plays, guests, ratings and scoresheets; pure play-times, play-result and scoresheet
+│   ├── stats/                # The Stats tab: figures, charts, History and head-to-head; pure filters and stats
 │   ├── photos/               # Shrinking, storing and uploading play photos
 │   ├── sync/                 # Device database, SyncStore, SyncEngine, LogoutService
 │   ├── login/, register/
@@ -87,6 +88,8 @@ export class Example {
 - Friendships and settling a play logged twice go through the API and need a connection; `failureText` words the error. Hiding a play and "not a duplicate" are `play_marks`, which sync and work offline.
 - A game's scoresheet is a `scoresheets` record; change it through `ScoresheetsService`. A play takes its own copy (`play.sheet`) when the first value is entered, and all sums and changes to it come from the pure `plays/scoresheet.ts`, which also writes each player's `score`. Everything else reads `score`; only `play-result.ts` looks at the sheet, for tie-breakers.
 - A field added to a synced table after release goes in `LATER_FIELDS` (and `keepIfMissing` on the server), so a device whose copy lacks it doesn't push null over it.
+- Stats come from the pure `stats/stats.ts` and `stats/filters.ts`, over `StatsService.counted`: the history with each play logged twice taken once. A win comes from the stored result (`winnersOf`), never the scores, and a play where nobody is marked as winner has no result rather than a loss (`hasResult`). Show how many plays a figure is based on when some were left out.
+- The stats screens keep their filters in the address (`injectFilters`). A filter only History has must stay out of links from figures (`forStats`).
 - Which plays look like duplicates is decided in the pure `plays/duplicates.ts`.
 - Widening what a user may see also needs a cursor change; see "Sync" in `server/CLAUDE.md`.
 - A change the server refuses is undone on the device and kept in `meta` under `rejections` until the user has opened and closed the sync details. `lastError` is only for failed runs; the next successful run clears it.

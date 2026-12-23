@@ -134,6 +134,28 @@ export const routes: Routes = [
         data: { back: '/friends' },
       },
       {
+        path: 'stats',
+        loadComponent: () => import('./stats/stats-page/stats-page').then(m => m.StatsPageComponent),
+        title: 'Stats',
+      },
+      {
+        path: 'stats/history',
+        loadComponent: () => import('./stats/history-page/history-page').then(m => m.HistoryPageComponent),
+        title: 'History',
+      },
+      {
+        path: 'stats/games/p/:id',
+        loadComponent: () => import('./stats/game-stats-page/game-stats-page').then(m => m.GameStatsPageComponent),
+        title: 'Game stats',
+        data: { back: '/stats' },
+      },
+      {
+        path: 'stats/games/:bggId',
+        loadComponent: () => import('./stats/game-stats-page/game-stats-page').then(m => m.GameStatsPageComponent),
+        title: 'Game stats',
+        data: { back: '/stats' },
+      },
+      {
         path: 'guests',
         loadComponent: () => import('./plays/guests-page/guests-page').then(m => m.GuestsPageComponent),
         title: 'Guests',
