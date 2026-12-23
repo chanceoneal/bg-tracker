@@ -12,6 +12,7 @@ import { GuestsService } from '../../plays/guests.service';
 import { resultText, shortDate } from '../../plays/play-summary';
 import { PlaysService } from '../../plays/plays.service';
 import { ui } from '../../plays/ui';
+import { HeadToHeadComponent } from '../../stats/head-to-head';
 import { PageTitle } from '../../shell/page-title';
 import { liveSignal } from '../../sync/live-signal';
 import { NightsService } from '../../nights/nights.service';
@@ -22,7 +23,7 @@ const SHOWN_PLAYS = 10;
 /** `/friends/:id`: the lists of a friend, or of someone at a game night who shows theirs, and the plays you were both in. */
 @Component({
   selector: 'app-friend-page',
-  imports: [RouterLink, GameThumbComponent, BggCreditComponent],
+  imports: [RouterLink, GameThumbComponent, BggCreditComponent, HeadToHeadComponent],
   template: `
     <div [class]="ui.narrow">
       @if (person(); as person) {
@@ -63,6 +64,7 @@ const SHOWN_PLAYS = 10;
           </p>
         }
 
+        <app-head-to-head [friendId]="id()" [name]="person.friendName" />
         <h2 [class]="ui.heading">Plays together · {{ together().length }}</h2>
         @if (together().length > 0) {
           <ul [class]="ui.card">
@@ -118,7 +120,7 @@ export class FriendPageComponent {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 
-  private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map(params => params.get('id') ?? '')), { initialValue: '' });
+  protected readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map(params => params.get('id') ?? '')), { initialValue: '' });
   /** `undefined` while loading, `null` for someone who isn't a friend. */
   protected readonly friend = computed(() =>
     this.friends.links() === undefined ? undefined : (this.friends.friends().find(link => link.friendId === this.id()) ?? null),

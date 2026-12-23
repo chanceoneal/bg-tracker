@@ -30,6 +30,7 @@ import { GameRef } from '../game.types';
 import { formatPlayers, formatRating, formatTime, formatWeight } from './game-format';
 import { LogPlayButtonComponent } from '../../plays/log-play-button';
 import { ScoresheetLinkComponent } from '../../plays/scoresheet-link';
+import { GameRecordComponent } from '../../stats/game-record';
 
 type Fact = { label: string; value: string; note: string; extra?: string };
 
@@ -53,7 +54,7 @@ class ShownGames {
 /** `/games/:bggId`: one game from BoardGameGeek, from the copy on the device. */
 @Component({
   selector: 'app-game-page',
-  imports: [RouterLink, BggCreditComponent, ListButtonsComponent, LogPlayButtonComponent, ScoresheetLinkComponent, GameRatingsComponent],
+  imports: [RouterLink, BggCreditComponent, ListButtonsComponent, LogPlayButtonComponent, ScoresheetLinkComponent, GameRatingsComponent, GameRecordComponent],
   templateUrl: './game-page.html',
 })
 export class GamePageComponent {

@@ -96,10 +96,12 @@ describe('ShellComponent', () => {
       ['Collection', '/collection', null],
       ['Play', '/play', null],
       ['Friends', '/friends', null],
+      ['Stats', '/stats', null],
       ['Games', '/games', 'page'],
       ['Collection', '/collection', null],
       ['Play', '/play', null],
       ['Friends', '/friends', null],
+      ['Stats', '/stats', null],
     ]);
     expect(el.querySelector('main router-outlet')).not.toBeNull();
     expect(el.querySelector('main')!.textContent).toContain('page content');

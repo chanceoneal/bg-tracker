@@ -23,7 +23,8 @@
       Find on BoardGameGeek
     </a>
     <app-log-play-button class="mb-2 block" [game]="{ placeholderId: placeholder.id }" [name]="placeholder.name" />
-    <app-scoresheet-link class="mb-4 block" [game]="{ bggId: null, placeholderId: placeholder.id }" />
+    <app-scoresheet-link class="block" [game]="{ bggId: null, placeholderId: placeholder.id }" />
+    <app-game-record class="mb-4 block" [game]="{ bggId: null, placeholderId: placeholder.id }" />
 
     @if (editing()) {
       <div class="rounded-[14px] border p-3.5 border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">

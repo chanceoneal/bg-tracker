@@ -13,12 +13,13 @@ import { PageTitle } from './page-title';
 import { PlayBarComponent } from './play-bar';
 import { SyncStatusComponent } from './sync-status';
 
-/** Bottom tabs on phones and the side menu on computers; later pieces append theirs. */
+/** Bottom tabs on phones and the side menu on computers. */
 export const TABS: { path: string; label: string; icon: string }[] = [
   { path: '/games', label: 'Games', icon: 'fa-dice' },
   { path: '/collection', label: 'Collection', icon: 'fa-layer-group' },
   { path: '/play', label: 'Play', icon: 'fa-play' },
   { path: '/friends', label: 'Friends', icon: 'fa-user-group' },
+  { path: '/stats', label: 'Stats', icon: 'fa-chart-simple' },
 ];
 
 /**

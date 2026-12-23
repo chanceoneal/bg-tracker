@@ -16,7 +16,7 @@ import { RatingsService } from './ratings.service';
 export type PlayGame = { bggId: number; placeholderId?: undefined } | { placeholderId: string; bggId?: undefined };
 export type RecentGame = { bggId: number | null; placeholderId: string | null; gameName: string };
 
-const RECENT_PLAYS = 20;
+const RECENT_PLAYS = 5;
 const RECENT_GAMES = 8;
 
 const newest = (a: Play, b: Play) =>

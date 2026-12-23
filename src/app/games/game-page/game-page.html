@@ -23,6 +23,7 @@
       <app-log-play-button class="mt-3 block" [game]="{ bggId: game.bggId }" [name]="game.name" />
       <app-scoresheet-link class="mt-2 block" [game]="{ bggId: game.bggId, placeholderId: null }"
         [base]="game.kind === 'expansion' ? (game.baseGames.at(0) ?? null) : null" />
+      <app-game-record class="block" [game]="{ bggId: game.bggId, placeholderId: null }" />
       <app-game-ratings [bggId]="game.bggId" />
 
       @if (facts().length > 0) {

@@ -192,6 +192,8 @@ Flow: **choose game → Start setup ⏱ → Start game ⏱ → scores → Finish
 
 **Left to its design:** which charts to show; how co-op results count towards win rate; how setup time is shown alongside play time.
 
+**Design:** [2026-12-22-piece-7-stats-and-history-design.md](2026-12-22-piece-7-stats-and-history-design.md).
+
 ### 8. Reading scores from a photo
 
 **What it gives the user:** fewer scores to type.
