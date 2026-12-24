@@ -10,5 +10,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["src/**/*", "test/**/*", "vitest.config.ts"]
+  "include": ["src/**/*", "test/**/*", "trial/**/*", "vitest.config.ts"]
 }

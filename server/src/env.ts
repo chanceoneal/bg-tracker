@@ -9,6 +9,8 @@ export type Env = {
   PHOTOS_LIMITER: RateLimit;
   FRIENDS_LIMITER: RateLimit;
   INVITES_LIMITER: RateLimit;
+  READING_LIMITER: RateLimit;
+  AI: Ai;
   PHOTOS: R2Bucket;
   JWT_SECRET?: string;
   JWT_EXPIRES_IN?: string;
