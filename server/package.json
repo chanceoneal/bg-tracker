@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply bg-tracker --local",
     "db:migrate:remote": "wrangler d1 migrations apply bg-tracker --remote",
-    "types": "wrangler types"
+    "types": "wrangler types",
+    "trial": "esbuild trial/run.ts --bundle --platform=node --format=esm --packages=external --outfile=.wrangler/trial/run.mjs --log-level=warning && node .wrangler/trial/run.mjs"
   },
   "dependencies": {
     "@hono/standard-validator": "^0.4.2",
@@ -26,6 +27,8 @@
     "@standard-schema/spec": "^1.1.0",
     "@vitest/runner": "^4.1.12",
     "@vitest/snapshot": "^4.1.12",
+    "esbuild": "^0.28.2",
+    "sharp": "^0.35.6",
     "typescript": "~5.9",
     "vitest": "^4.1.12",
     "wrangler": "^4.176.0"

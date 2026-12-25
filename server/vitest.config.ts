@@ -6,6 +6,8 @@ export default defineConfig(async () => {
   return {
     plugins: [
       cloudflareTest({
+        // Workers AI only exists remotely, and tests must never reach it: they fake `env.AI`.
+        remoteBindings: false,
         main: './src/index.ts',
         wrangler: { configPath: './wrangler.jsonc' },
         miniflare: {
