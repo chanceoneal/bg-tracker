@@ -30,7 +30,10 @@
     <div class="border-t border-gray-200 pt-2 dark:border-gray-700"><app-account-menu /></div>
   </aside>
 
-  <div class="flex min-w-0 flex-1 flex-col">
+  <!-- The padding is the room the fixed bars below take: 3.75rem each. -->
+  <div
+    class="flex min-w-0 flex-1 flex-col pb-[calc(3.75rem+env(safe-area-inset-bottom))] nav:pb-0
+           has-[app-play-bar>div]:pb-[calc(7.5rem+env(safe-area-inset-bottom))] nav:has-[app-play-bar>div]:pb-0">
     <header class="sticky top-0 z-20 bg-gray-100 pt-[env(safe-area-inset-top)] dark:bg-gray-900">
       <div class="relative flex items-center gap-1 pl-4 pr-2.5 pt-2 pb-1 nav:px-8 nav:pt-[22px] nav:pb-3">
         @if (backFallback(); as fallback) {
@@ -79,29 +82,35 @@
 
     <main class="flex-1 px-4 pt-1 pb-6 nav:px-8 nav:pb-8"><router-outlet /></main>
 
-    <app-play-bar class="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 block px-2 pb-2 empty:hidden nav:bottom-0 nav:mx-auto nav:w-full nav:max-w-[560px] nav:px-8 nav:pb-4" />
+    <!-- Fixed, not sticky: sticky bars are part of the page, so they move with it when it is pulled past its end. -->
+    <div class="fixed inset-x-0 bottom-0 z-20 nav:sticky">
+      <app-play-bar
+        class="block pb-2 pl-[calc(0.5rem+env(safe-area-inset-left))] pr-[calc(0.5rem+env(safe-area-inset-right))] empty:hidden
+               nav:mx-auto nav:w-full nav:max-w-[560px] nav:px-8 nav:pb-4" />
 
-    <nav
-      aria-label="Main"
-      class="sticky bottom-0 z-20 flex border-t px-1 pt-1 nav:hidden
-             border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800
-             pb-[calc(0.25rem+env(safe-area-inset-bottom))]">
-      @for (tab of tabs; track tab.path) {
-        <a
-          [routerLink]="tab.path"
-          routerLinkActive="text-blue-600 dark:text-blue-400"
-          #active="routerLinkActive"
-          ariaCurrentWhenActive="page"
-          class="relative flex min-h-12 flex-1 flex-col items-center justify-center gap-1 text-[11px]"
-          [class]="active.isActive ? '' : 'text-gray-500 dark:text-gray-400'">
-          <i class="fa-solid text-xl leading-none" [class]="tab.icon" aria-hidden="true"></i>{{ tab.label }}
-          @if (waiting(tab.path); as count) {
-            <span class="absolute top-0 left-1/2 ml-1 min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[11px] leading-5 font-bold text-white">
-              {{ count }}<span class="sr-only"> waiting</span>
-            </span>
-          }
-        </a>
-      }
-    </nav>
+      <nav
+        aria-label="Main"
+        class="flex border-t pt-1 nav:hidden
+               border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800
+               pb-[calc(0.25rem+env(safe-area-inset-bottom))]
+               pl-[calc(0.25rem+env(safe-area-inset-left))] pr-[calc(0.25rem+env(safe-area-inset-right))]">
+        @for (tab of tabs; track tab.path) {
+          <a
+            [routerLink]="tab.path"
+            routerLinkActive="text-blue-600 dark:text-blue-400"
+            #active="routerLinkActive"
+            ariaCurrentWhenActive="page"
+            class="relative flex min-h-12 flex-1 flex-col items-center justify-center gap-1 text-[11px]"
+            [class]="active.isActive ? '' : 'text-gray-500 dark:text-gray-400'">
+            <i class="fa-solid text-xl leading-none" [class]="tab.icon" aria-hidden="true"></i>{{ tab.label }}
+            @if (waiting(tab.path); as count) {
+              <span class="absolute top-0 left-1/2 ml-1 min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[11px] leading-5 font-bold text-white">
+                {{ count }}<span class="sr-only"> waiting</span>
+              </span>
+            }
+          </a>
+        }
+      </nav>
+    </div>
   </div>
 </div>
