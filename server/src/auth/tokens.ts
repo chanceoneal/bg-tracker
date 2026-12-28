@@ -10,9 +10,14 @@ export function parseDuration(value: string): number {
   return Number(match[1]) * UNIT_SECONDS[match[2] as keyof typeof UNIT_SECONDS];
 }
 
-export async function signToken(user: { id: string; email: string; username: string }, env: Env): Promise<string> {
+/** `version` is the account's `token_version`; a token with an older one is refused. */
+export async function signToken(
+  user: { id: string; email: string; username: string },
+  env: Env,
+  version = 0,
+): Promise<string> {
   const exp = Math.floor(Date.now() / 1000) + parseDuration(env.JWT_EXPIRES_IN || '7d');
-  const payload: TokenPayload = { userId: user.id, email: user.email, username: user.username, exp };
+  const payload: TokenPayload = { userId: user.id, email: user.email, username: user.username, exp, version };
   return sign(payload, assertJwtSecret(env), 'HS256');
 }
 
@@ -24,7 +29,9 @@ export async function verifyToken(token: string, env: Env): Promise<TokenPayload
     if (typeof userId !== 'string' || typeof email !== 'string' || typeof username !== 'string' || typeof exp !== 'number') {
       return null;
     }
-    return { userId, email, username, exp };
+    // Tokens made before versions existed have none.
+    const version = typeof payload['version'] === 'number' ? payload['version'] : 0;
+    return { userId, email, username, exp, version };
   } catch {
     return null;
   }

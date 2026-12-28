@@ -30,6 +30,6 @@ Everything runs on Cloudflare:
 
 - The API is rewritten before any new feature is built: piece 0 in the feature map.
 - BgTracker stores password hashes itself. PBKDF2 in Workers is capped at 100,000 iterations, so the login endpoints are rate-limited too.
-- Password reset by email is not available until it is built separately, for example with Resend.
+- Password reset emails go through Resend, the one part outside Cloudflare *(added 2026-12-27)*. Cloudflare's own email sending needs the Workers Paid plan to reach addresses that aren't verified in the account.
 - D1's free plan allows 500 MB per database. That is ample for users, games and plays. Photos go to R2, not D1.
 - Serving the app and the API from one origin removes the need for CORS and for a hard-coded API address.

@@ -14,6 +14,10 @@ export type Env = {
   PHOTOS: R2Bucket;
   JWT_SECRET?: string;
   JWT_EXPIRES_IN?: string;
+  /** Where the app is served, for links in emails. */
+  APP_URL: string;
+  EMAIL_FROM: string;
+  RESEND_API_KEY?: string;
   BGG_TOKEN?: string;
   BGG_RETRY_DELAY_MS?: string;
   ENVIRONMENT: 'development' | 'test' | 'production';
@@ -24,6 +28,8 @@ export type TokenPayload = {
   email: string;
   username: string;
   exp: number;
+  /** The account's `token_version` when it logged in. */
+  version: number;
 };
 
 export type AppEnv = {

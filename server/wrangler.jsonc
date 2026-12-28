@@ -31,7 +31,12 @@
     { "name": "READING_LIMITER", "namespace_id": "1007", "simple": { "limit": 5, "period": 60 } }
   ],
   "ai": { "binding": "AI", "remote": true },
-  "vars": { "ENVIRONMENT": "production", "JWT_EXPIRES_IN": "7d" },
+  "vars": {
+    "ENVIRONMENT": "production",
+    "JWT_EXPIRES_IN": "7d",
+    "APP_URL": "https://bg.chanceoneal.dev",
+    "EMAIL_FROM": "BgTracker <noreply@chanceoneal.dev>"
+  },
   "triggers": { "crons": ["17 4 * * *"] },
   "observability": { "enabled": true }
 }

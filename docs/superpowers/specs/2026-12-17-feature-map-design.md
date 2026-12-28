@@ -210,4 +210,4 @@ Flow: **choose game → Start setup ⏱ → Start game ⏱ → scores → Finish
 ## What this map leaves open
 
 - The look and layout of every screen. Each piece's design covers its own screens.
-- Auth screens beyond the existing login (registration, password reset). These sit outside the numbered pieces and can be added with piece 4.
+- Auth screens beyond the existing login. These sit outside the numbered pieces: registration came with piece 4, and password reset was added on 2026-12-27.

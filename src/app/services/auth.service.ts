@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 
 import { takeReturnTo } from './return-to';
 
@@ -49,6 +50,16 @@ export class AuthService {
 
   register(details: { email: string; username: string; password: string }): void {
     this.authenticate('register', details);
+  }
+
+  /** Asks for a reset email. Succeeds for an address without an account too. */
+  async forgotPassword(email: string): Promise<void> {
+    await firstValueFrom(this.http.post(`${this.apiUrl}/forgot-password`, { email }));
+  }
+
+  /** Sets a new password with the token from the email. The server then refuses every earlier login. */
+  async resetPassword(token: string, password: string): Promise<void> {
+    await firstValueFrom(this.http.post(`${this.apiUrl}/reset-password`, { token, password }));
   }
 
   refreshExpiry(): void {

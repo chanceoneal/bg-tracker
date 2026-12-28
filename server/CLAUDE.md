@@ -16,8 +16,11 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 
 - Passwords: PBKDF2-SHA256, stored as `pbkdf2_sha256$<iterations>$<salt>$<hash>`. Workers WebCrypto caps PBKDF2 at 100,000 iterations, so that is the count. `verifyPassword` returns `false` for any malformed hash and never throws.
 - An unknown email still checks against `DUMMY_HASH`, so login timing doesn't reveal which emails exist. Keep the single error message `Invalid email or password`.
-- Tokens: HS256 JWTs via `hono/jwt`, payload `{ userId, email, username, exp }`, lifetime `JWT_EXPIRES_IN` (default `7d`). Pass `'HS256'` to every `verify` call.
-- `AUTH_LIMITER` allows 10 login or register requests per minute per `cf-connecting-ip`. It runs before validation, so malformed requests count too.
+- Tokens: HS256 JWTs via `hono/jwt`, payload `{ userId, email, username, exp, version }`, lifetime `JWT_EXPIRES_IN` (default `7d`). Pass `'HS256'` to every `verify` call.
+- `AUTH_LIMITER` allows 10 login, register or password reset requests per minute per `cf-connecting-ip`. It runs before validation, so malformed requests count too.
+- `authenticate` refuses a token whose `version` isn't the account's `users.token_version`. Raise that column to end all of an account's logins; tokens without a version count as 0.
+- Password reset (`src/auth/resets.ts`): `POST /api/auth/forgot-password` `{ email }` always answers 202 and looks the address up afterwards, so it doesn't reveal which emails exist. `POST /api/auth/reset-password` `{ token, password }` sets the password, deletes the account's links and raises `token_version`. Links last an hour, at most 3 per account at once, and `password_resets` holds only their hashes. Never log a token or an address.
+- Reset emails go through Resend (`src/auth/reset-email.ts`) with the Worker secret `RESEND_API_KEY` (`wrangler secret put RESEND_API_KEY`), from `EMAIL_FROM`, linking to `APP_URL`. Without the key, production answers 503, and `wrangler dev` prints the link's path in its console.
 - Emails are stored lowercased. Columns are snake_case in D1, and fields are camelCase in the API.
 
 ## Games and BoardGameGeek
@@ -78,7 +81,7 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 
 ## Cron
 
-`src/cron.ts` runs daily (`triggers.crons` in `wrangler.jsonc`). It refreshes up to 100 games last fetched over 30 days ago (oldest first), deletes the R2 images of up to 20 photos deleted over 30 days ago (setting `uploaded = 0` without a new sequence number), then deletes `sync_mutations` older than 30 days. A BGG or R2 failure is logged and the rest still runs.
+`src/cron.ts` runs daily (`triggers.crons` in `wrangler.jsonc`). It refreshes up to 100 games last fetched over 30 days ago (oldest first), deletes the R2 images of up to 20 photos deleted over 30 days ago (setting `uploaded = 0` without a new sequence number), then deletes expired `password_resets` and `sync_mutations` older than 30 days. A BGG or R2 failure is logged and the rest still runs.
 
 Free-plan limits per invocation: 50 outbound requests and 50 D1 queries (a `db.batch` counts as one). Keep new queries and fetches well inside both. The cron uses 5 BGG calls and a handful of D1 calls.
 
