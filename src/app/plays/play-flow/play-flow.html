@@ -15,7 +15,15 @@
           <p class="text-lg font-bold wrap-anywhere">{{ p.gameName }}</p>
           <p class="text-[13px]" [class]="ui.muted">{{ names() }}</p>
         </div>
+        @if (step() !== 'players') {
+          <button type="button" [class]="ui.secondary" class="flex-none text-sm" [attr.aria-expanded]="editingPlayers()"
+            (click)="editingPlayers.set(!editingPlayers())">{{ editingPlayers() ? 'Done' : 'Edit players' }}</button>
+        }
       </div>
+      @if (editingPlayers() && step() !== 'players') {
+        <h2 [class]="ui.heading">Players</h2>
+        <app-players-editor [play]="p" />
+      }
     }
 
     @switch (step()) {
@@ -45,11 +53,16 @@
             {{ phase() === 'setup' ? setupClock() : gameClock() }}
           </p>
           <p class="text-[13px]" [class]="ui.muted">
-            @if (stale()) { Started yesterday · Finish or discard }
+            @if (stale()) { Started yesterday · Finish, adjust the time or discard }
             @else if (paused()) { Paused }
             @else { Keeps counting if you lock your phone or close the app }
           </p>
+          <button type="button" class="mt-2 min-h-11 cursor-pointer px-4 font-semibold text-blue-600 dark:text-blue-400"
+            [attr.aria-expanded]="adjusting()" (click)="adjusting.set(!adjusting())">{{ adjusting() ? 'Done adjusting' : 'Adjust time' }}</button>
         </div>
+        @if (adjusting()) {
+          <app-clock-editor class="mt-2 block" [play]="p" />
+        }
         <div class="mt-4 flex gap-2">
           @if (paused()) {
             <button type="button" [class]="ui.secondary" class="flex-1" [disabled]="busy()" (click)="resume()">

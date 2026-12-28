@@ -6,6 +6,7 @@ import { map } from 'rxjs';
 import { NightsService } from '../../nights/nights.service';
 import { PageTitle } from '../../shell/page-title';
 import { Clock } from '../clock';
+import { ClockEditorComponent } from '../editors/clock-editor';
 import { PhotosEditorComponent } from '../editors/photos-editor';
 import { PlayersEditorComponent } from '../editors/players-editor';
 import { RatingInputComponent } from '../editors/rating-input';
@@ -47,6 +48,7 @@ type View = 'auto' | 'scores' | 'finish' | 'saved';
     RouterLink,
     GameThumbComponent,
     PlayersEditorComponent,
+    ClockEditorComponent,
     ScoresEditorComponent,
     ResultEditorComponent,
     TimesEditorComponent,
@@ -123,6 +125,10 @@ export class PlayFlowComponent {
     return chosen !== undefined ? chosen : (this.ratingSource()?.() ?? null);
   });
 
+  /** Whether the players of a play under way are being changed, and its clock. */
+  protected readonly editingPlayers = signal(false);
+  protected readonly adjusting = signal(false);
+
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 
@@ -136,6 +142,8 @@ export class PlayFlowComponent {
         // `?step=scores` comes back from changing the scoresheet.
         this.view.set(this.route.snapshot.queryParamMap.get('step') === 'scores' ? 'scores' : 'auto');
         this.chosenRating.set(undefined);
+        this.editingPlayers.set(false);
+        this.adjusting.set(false);
       });
     });
 

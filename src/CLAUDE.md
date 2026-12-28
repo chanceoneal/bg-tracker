@@ -95,7 +95,7 @@ export class Example {
 - A change the server refuses is undone on the device and kept in `meta` under `rejections` until the user has opened and closed the sync details. `lastError` is only for failed runs; the next successful run clears it.
 - Change lists through `CollectionService`, which keeps owned games off Wishlist. `DetailsLoader` fetches details for listed games the device has no copy of.
 - BoardGameGeek games are cached copies, not synced data: use `GameRepository`.
-- Change plays through `PlaysService`; times and results come from the pure functions in `plays/play-times.ts` and `plays/play-result.ts`, so screens never work them out themselves. A play's `playedOn` is the device's local date when it was created, with no shift for late nights.
+- Change plays through `PlaysService`; times, results and changes to who plays come from the pure functions in `plays/play-times.ts`, `plays/play-result.ts` and `plays/play-players.ts`, so screens never work them out themselves. A play's `playedOn` is the device's local date when it was created, with no shift for late nights.
 - A rating's id is worked out from the user and game (`plays/rating-id.ts`), so two devices rating the same game write one record. Work it out before a Dexie transaction: hashing inside one ends it.
 - Photos are shrunk on the device, kept in `photoBlobs` and queued in `photoUploads`; `PhotoUploader` sends each one once its `play_photos` record has synced. They aren't synced data: the record is, the image is in R2.
 - Log out through `LogoutService`, which warns about unsent changes, deletes the device database and always ends logged out; the login page says so if the database couldn't be deleted. `AuthService.logout()` alone does neither.

@@ -146,6 +146,32 @@ export function setGameMinutes(play: Play, minutes: number | null, savedAt: Date
   return { ...play, endedAt: iso(start + minutes * 60_000), pauses };
 }
 
+/**
+ * Makes the running clock show `seconds` at `now` by moving its start, and drops that phase's pauses.
+ * A paused clock stays paused. A finished setup moves along, so its length is kept.
+ */
+export function setClock(play: Play, seconds: number, now: Date): Play {
+  const current = phase(play);
+  if (current !== 'setup' && current !== 'game') return play;
+  const from = ms((current === 'setup' ? play.setupStartedAt : play.gameStartedAt)!);
+  const shift = now.getTime() - seconds * 1000 - from;
+  const moved = (time: string) => iso(ms(time) + shift);
+  const pauses = withoutPausesBetween(play.pauses, from, Infinity).map(p => ({ start: moved(p.start), end: p.end && moved(p.end) }));
+  if (isPaused(play)) pauses.push({ start: iso(now.getTime()), end: null });
+  return {
+    ...play,
+    setupStartedAt: play.setupStartedAt && moved(play.setupStartedAt),
+    gameStartedAt: play.gameStartedAt && moved(play.gameStartedAt),
+    pauses,
+  };
+}
+
+/** Adds `seconds` to the running clock, or takes them off; it stops at zero. */
+export function addToClock(play: Play, seconds: number, now: Date): Play {
+  const shown = phase(play) === 'setup' ? setupSeconds(play, now) : gameSeconds(play, now);
+  return setClock(play, Math.max(0, (shown ?? 0) + seconds), now);
+}
+
 /** The device's local date: a play started at 3 a.m. is dated that day. */
 export function playedOnFor(created: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
