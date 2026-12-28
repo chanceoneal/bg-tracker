@@ -11,6 +11,7 @@ type UserRow = {
   password_hash: string;
   avatar_url: string | null;
   created_at: string;
+  token_version: number;
 };
 
 const EMAIL_TAKEN = 'Email already registered';
@@ -41,6 +42,7 @@ export class AuthService {
       password_hash: await hashPassword(input.password),
       avatar_url: null,
       created_at: now,
+      token_version: 0,
     };
     try {
       await this.db
@@ -59,7 +61,7 @@ export class AuthService {
     return toUser(row);
   }
 
-  async login(input: LoginInput): Promise<User> {
+  async login(input: LoginInput): Promise<{ user: User; tokenVersion: number }> {
     const row = await this.db
       .prepare('SELECT * FROM users WHERE email = ?')
       .bind(input.email.toLowerCase())
@@ -72,7 +74,7 @@ export class AuthService {
     if (!(await verifyPassword(input.password, row.password_hash))) {
       throw new ApiError(BAD_CREDENTIALS, 401);
     }
-    return toUser(row);
+    return { user: toUser(row), tokenVersion: row.token_version };
   }
 
   async getMe(userId: string): Promise<User> {

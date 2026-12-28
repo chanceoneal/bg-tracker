@@ -64,8 +64,17 @@ describe('authInterceptor', () => {
     expect(auth.sessionExpired()).toBe(false);
   });
 
+  it('leaves the login out of password resets', () => {
+    for (const url of ['/api/auth/forgot-password', '/api/auth/reset-password']) {
+      http.post(url, {}).subscribe();
+      const req = httpTesting.expectOne(url);
+      expect(req.request.headers.has('Authorization')).toBe(false);
+      req.flush({});
+    }
+  });
+
   it('sends every API call, including login and register, past the service worker', () => {
-    const urls = ['/api/games', '/api/sync/push', '/api/auth/login', '/api/auth/register'];
+    const urls = ['/api/games', '/api/sync/push', '/api/auth/login', '/api/auth/register', '/api/auth/forgot-password'];
     for (const url of urls) {
       http.post(url, {}).subscribe();
       const req = httpTesting.expectOne(url);

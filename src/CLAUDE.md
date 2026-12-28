@@ -40,7 +40,7 @@ src/
 │   ├── stats/                # The Stats tab: figures, charts, History and head-to-head; pure filters and stats
 │   ├── photos/               # Shrinking, storing and uploading play photos
 │   ├── sync/                 # Device database, SyncStore, SyncEngine, LogoutService
-│   ├── login/, register/
+│   ├── login/, register/, password-reset/
 │   ├── theme-toggle/         # Dark/light mode toggle
 │   └── services/             # AuthService, auth guard and interceptor, ThemeService
 ├── styles.css                # Global styles + Tailwind import
@@ -99,6 +99,7 @@ export class Example {
 - A rating's id is worked out from the user and game (`plays/rating-id.ts`), so two devices rating the same game write one record. Work it out before a Dexie transaction: hashing inside one ends it.
 - Photos are shrunk on the device, kept in `photoBlobs` and queued in `photoUploads`; `PhotoUploader` sends each one once its `play_photos` record has synced. They aren't synced data: the record is, the image is in R2.
 - Log out through `LogoutService`, which warns about unsent changes, deletes the device database and always ends logged out; the login page says so if the database couldn't be deleted. `AuthService.logout()` alone does neither.
+- A password reset ends the account's logins on the server. A device that was logged in gets a 401 and keeps its data, as with an expired login.
 - `authenticated` stays true with an expired token, so the app opens offline; check `sessionExpired` for a usable login.
 - `ngsw-config.json` prefetches the app, every lazy chunk and the icon font, and caches `/img/bgg/`. It doesn't cache `/api`.
 - After a deploy, a device keeps running its cached version until every tab closes. `AppUpdate` (`shell/app-update.ts`) checks for a new version whenever the app comes back to the screen. If one is ready within 10 seconds of the app opening or coming back, and the user hasn't tapped or typed on that screen, it reloads by itself; otherwise the shell offers a reload.

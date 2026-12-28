@@ -17,6 +17,16 @@ const canLeaveSheet: CanDeactivateFn<{ canLeave(): boolean }> = page => page.can
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./login/login').then(m => m.LoginComponent), title: 'Log in' },
   { path: 'register', loadComponent: () => import('./register/register').then(m => m.RegisterComponent), title: 'Create account' },
+  {
+    path: 'forgot-password',
+    loadComponent: () => import('./password-reset/forgot-password').then(m => m.ForgotPasswordComponent),
+    title: 'Forgot password',
+  },
+  {
+    path: 'reset-password',
+    loadComponent: () => import('./password-reset/reset-password').then(m => m.ResetPasswordComponent),
+    title: 'Set a new password',
+  },
   { path: 'invite/:token', loadComponent: () => import('./friends/invite-page/invite-page').then(m => m.InvitePageComponent), title: 'Invite' },
   {
     path: '',

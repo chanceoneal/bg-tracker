@@ -14,7 +14,7 @@ async function refreshStaleGames(env: Env, now: number): Promise<void> {
   await upsertGames(env.DB, games, new Date(now).toISOString());
 }
 
-/** Daily: refresh stale games, delete the images of long-deleted photos, then prune sync mutation records no retry can still reference. */
+/** Daily: refresh stale games, delete the images of long-deleted photos, then prune expired password reset links and sync mutation records no retry can still reference. */
 export async function scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
   const now = Date.now();
   try {
@@ -27,6 +27,7 @@ export async function scheduled(_controller: ScheduledController, env: Env, _ctx
   } catch (error) {
     console.error('Deleting old photos failed:', error);
   }
+  await env.DB.prepare('DELETE FROM password_resets WHERE expires_at < ?').bind(new Date(now).toISOString()).run();
   await env.DB.prepare('DELETE FROM sync_mutations WHERE applied_at < ?')
     .bind(new Date(now - 30 * DAY_MS).toISOString())
     .run();

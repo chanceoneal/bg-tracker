@@ -4,7 +4,12 @@ import { catchError, throwError } from 'rxjs';
 
 import { AuthService } from './auth.service';
 
-const UNAUTHENTICATED_PATHS = ['/api/auth/login', '/api/auth/register'];
+const UNAUTHENTICATED_PATHS = [
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
+];
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.url.startsWith('/api/')) return next(req);

@@ -96,6 +96,8 @@ Each piece of the feature map designs its own tables. Piece 1 adds `games`, `gam
 |--------|----------------------|--------------------------------|
 | POST   | `/api/auth/register` | Create account, returns JWT    |
 | POST   | `/api/auth/login`    | Log in, returns JWT            |
+| POST   | `/api/auth/forgot-password` | Email a password reset link |
+| POST   | `/api/auth/reset-password`  | Set a new password with the link's token |
 | GET    | `/api/auth/me`       | Current user                   |
 | GET    | `/api/health`        | Health check                   |
 

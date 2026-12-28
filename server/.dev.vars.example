@@ -1,3 +1,5 @@
 ENVIRONMENT=development
 JWT_SECRET=dev-secret-change-in-production
+# Leave empty to get password reset links in the console instead of by email.
+RESEND_API_KEY=
 BGG_TOKEN=
