@@ -1,5 +1,6 @@
 import { CanDeactivateFn, CanMatchFn, Routes } from '@angular/router';
 import { authGuard } from './services/auth.guard';
+import { keyboardClosed } from './shell/keyboard-closed';
 import { ShellComponent } from './shell/shell';
 
 /** Addresses without a BoardGameGeek ID fall through to the redirect at the end. */
@@ -21,6 +22,7 @@ export const routes: Routes = [
     path: '',
     component: ShellComponent,
     canActivate: [authGuard],
+    canActivateChild: [keyboardClosed],
     children: [
       {
         path: 'games',
