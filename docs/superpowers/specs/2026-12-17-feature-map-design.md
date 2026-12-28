@@ -205,6 +205,8 @@ Flow: **choose game → Start setup ⏱ → Start game ⏱ → scores → Finish
 
 **Left to its design:** which service reads the image; which games it works for, possibly set up per game; what happens when it can't tell, for example with stacked markers; cost.
 
+**Design:** [2026-12-23-piece-8-reading-scores-design.md](2026-12-23-piece-8-reading-scores-design.md).
+
 ## What this map leaves open
 
 - The look and layout of every screen. Each piece's design covers its own screens.

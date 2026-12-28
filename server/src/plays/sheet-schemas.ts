@@ -2,8 +2,8 @@ import * as v from 'valibot';
 
 export const ROW_KINDS = ['number', 'count', 'choice', 'tiebreak'] as const;
 export const SHEET_SCORINGS = ['highest', 'lowest', 'coop', 'teams'] as const;
-const MAX_ROWS = 30;
-const MAX_ROUNDS = 30;
+export const MAX_ROWS = 30;
+export const MAX_ROUNDS = 30;
 
 /** At most two decimals, as the score fields allow. */
 export const twoDecimals = (n: number) => Number.isFinite(n) && Math.abs(Math.round(n * 100) - n * 100) < 1e-6;
@@ -14,7 +14,7 @@ const label = (field: string) =>
 const points = v.pipe(v.number('Points must be a number'), v.check(twoDecimals, 'Points may have at most two decimals'));
 const unique = (items: { id: string }[]) => new Set(items.map((i) => i.id)).size === items.length;
 
-const row = v.pipe(
+export const sheetRowSchema = v.pipe(
   v.object({
     /** Unique within the sheet, and the same in the copies plays keep. */
     id: localId('Row id'),
@@ -33,7 +33,7 @@ const row = v.pipe(
 );
 
 const rows = v.pipe(
-  v.array(row),
+  v.array(sheetRowSchema),
   v.minLength(1, 'A scoresheet needs at least one row'),
   v.maxLength(MAX_ROWS, `A scoresheet can have at most ${MAX_ROWS} rows`),
   v.check((items) => unique(items), 'Row ids must be unique'),

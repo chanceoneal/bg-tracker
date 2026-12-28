@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { sValidator } from '@hono/standard-validator';
 import * as v from 'valibot';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
@@ -6,12 +7,16 @@ import { authenticate } from '../middleware/authenticate.js';
 import { limitPerUser } from '../middleware/rate-limit.js';
 import { MAX_PHOTO_BYTES } from '../plays/schemas.js';
 import { playsOfPhotos, shareStatements } from '../plays/viewers.js';
+import { rejectInvalid } from '../validation.js';
+import { readScores } from './reader.js';
+import { readingRequestSchema } from './reading-schemas.js';
 
 /** Where a photo's image is kept in R2. */
 export const photoKey = (userId: string, id: string) => `photos/${userId}/${id}.jpg`;
 
 const TOO_BIG = 'Photos must be at most 3 MB';
 const rateLimit = limitPerUser((env) => env.PHOTOS_LIMITER, 'Too many photo requests, try again in a minute');
+const readingLimit = limitPerUser((env) => env.READING_LIMITER, 'Too many photo readings, try again in a minute');
 const isUuid = (id: string) => v.is(v.pipe(v.string(), v.uuid()), id);
 
 type PhotoRow = { user_id: string; deleted: number; uploaded: number };
@@ -37,6 +42,11 @@ async function findOwn(db: D1Database, id: string, userId: string): Promise<Phot
   // Another user's photo answers as missing, so IDs reveal nothing.
   if (!row || row.user_id !== userId) throw new ApiError('No such photo', 404);
   return row;
+}
+
+async function canReadPhotos(db: D1Database, userId: string): Promise<boolean> {
+  const row = await db.prepare('SELECT can_read_photos FROM users WHERE id = ?').bind(userId).first<{ can_read_photos: number }>();
+  return row?.can_read_photos === 1;
 }
 
 const isJpeg = (bytes: Uint8Array) => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
@@ -70,6 +80,19 @@ export const photoRoutes = new Hono<AppEnv>()
       ...shareStatements(c.env.DB, playsOfPhotos(userId, [id])),
     ]);
     return c.body(null, 204);
+  })
+  // Before `/:id`, which would take "reading" for an id.
+  .get('/reading', async (c) => c.json({ allowed: await canReadPhotos(c.env.DB, c.get('user').userId) }))
+  .use('/:id/read', readingLimit)
+  .post('/:id/read', sValidator('json', readingRequestSchema, rejectInvalid), async (c) => {
+    const { userId } = c.get('user');
+    const id = c.req.param('id')!;
+    if (!(await canReadPhotos(c.env.DB, userId))) throw new ApiError("Your account can't read scores from photos", 403);
+    const row = await findOwn(c.env.DB, id, userId);
+    if (row.deleted) throw new ApiError('This photo was deleted', 410);
+    const object = row.uploaded ? await c.env.PHOTOS.get(photoKey(userId, id)) : null;
+    if (!object) throw new ApiError('No such photo', 404);
+    return c.json(await readScores(c.env.AI, await object.arrayBuffer(), c.req.valid('json')));
   })
   .get('/:id', async (c) => {
     const { userId } = c.get('user');

@@ -1,0 +1,7 @@
+// Only for `npm run trial`: the AI binding and nothing else. Never deployed.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "bg-tracker-trial",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI", "remote": true }
+}

@@ -45,6 +45,15 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 - Plays, guests, ratings and photo records are synced tables (`src/plays/schemas.ts` holds their rules). A play's players and pauses are JSON fields. Ratings have one record per user and game, with an ID the device derives.
 - `PUT /api/photos/:id` stores a play photo's JPEG (at most 3 MB) in R2 (`PHOTOS`, bucket `bg-tracker-photos`) under `photos/<userId>/<id>.jpg`. Its `play_photos` record must already have synced: 404 without it, 410 once it is deleted. The upload sets the record's server field `uploaded` with a new sequence number, so other devices learn it arrived. `GET /api/photos/:id` serves it to its owner and the play's viewers, `private` and `nosniff`. `PHOTOS_LIMITER` allows 60 photo requests a minute per user.
 
+## Reading scores from photos
+
+- `POST /api/photos/:id/read` has Workers AI (`AI`) read the scores in the user's own uploaded photo. The device sends the players and rows. `src/photos/reader.ts` holds the model, the prompt and the checks; `reading-schemas.ts` the request and the answer.
+- Only accounts with `users.can_read_photos = 1` may use it, checked on every reading; `GET /api/photos/reading` answers `{ allowed }`. Switch one on from `server/` with `npx wrangler d1 execute bg-tracker --remote --command "UPDATE users SET can_read_photos = 1 WHERE username = '<username>'"`. `READING_LIMITER` allows 5 readings a minute per user.
+- Never store or log the photo, the names or the model's answer. On a failure only the error code is logged.
+- A model may ignore the requested format. `checkAnswer` keeps only known players, rows and options with values that fit, so nothing else in a photo reaches the device. Players, rows and options go to the model as codes (`P1`, `R1`, `O1`), never as ids.
+- 503 means the reading failed or the day's free allowance is used up (Workers AI code 3036); the message tells which.
+- Before changing the model or the prompt, run `npm run trial` on real photos: `trial/README.md`.
+
 ## Scoresheets
 
 - `scoresheets` is a synced table, one record per user and game or placeholder. A play's `sheet` is its own copy of the rows with the values entered (`src/plays/sheet-schemas.ts`), so changing a sheet never touches a play.
@@ -77,12 +86,13 @@ Free-plan limits per invocation: 50 outbound requests and 50 D1 queries (a `db.b
 
 - `server/.dev.vars` holds local secrets (copy `.dev.vars.example`). Set the production secret with `wrangler secret put JWT_SECRET`.
 - Migrations live in `migrations/`. Apply them with `npm run db:migrate:local` or `db:migrate:remote`, and add new ones as the next numbered file.
-- Run `npm run dev:api` and `npm run dev:web` from the repo root. `ng serve` proxies `/api` and `/img` to the Worker on port 8787.
+- Run `npm run dev:api` and `npm run dev:web` from the repo root. `ng serve` proxies `/api` and `/img` to the Worker on port 8787. Workers AI has no local version: `wrangler dev` connects to the real one with your Wrangler login, and readings use the allowance.
 
 ## Tests
 
 - Vitest 4 with `@cloudflare/vitest-plugin`, running inside the Workers runtime with local D1. Migrations are applied in `test/apply-migrations.ts`.
 - Import `env` and `exports` from `cloudflare:workers`. `test/bgg-mock.ts` has `mockBgg()` to fake BGG responses (it returns the fetch spy). Cron tests call `worker.scheduled` with `createScheduledController`. `test/helpers.ts` has `api()` for calling the Worker and `registerUser()` for setting up users.
+- Remote bindings are off in tests, so nothing reaches Workers AI. Replace `env.AI` with a fake (`test/photo-reading.test.ts`).
 - The rate limiter is shared across tests. Give each request its own `cf-connecting-ip`, which `jsonPost` does by default.
 - Binding types for tests come from `test/env.d.ts`, which augments `Cloudflare.Env`. `skipLibCheck` hides errors in `.d.ts` files, so after editing one, confirm `env.DB` still type-checks in a test.
 - TypeScript is pinned to 5.9 to match the frontend.
