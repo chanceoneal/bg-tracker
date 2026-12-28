@@ -4,6 +4,7 @@ import { FriendsService } from '../../friends/friends.service';
 import { AuthService } from '../../services/auth.service';
 import { GuestsService, MAX_NAME } from '../guests.service';
 import { Play, PlayPlayer } from '../play.types';
+import { addPlayer, hasEntries, removePlayer } from '../play-players';
 import { PlaysService } from '../plays.service';
 import { ui } from '../ui';
 
@@ -114,9 +115,9 @@ export class PlayersEditorComponent {
   }
 
   protected remove(player: PlayPlayer): Promise<void> {
-    return this.change(play =>
-      play.players.length > 1 ? { ...play, players: play.players.filter(p => p.id !== player.id) } : play,
-    );
+    const lost = hasEntries(this.play(), player.id);
+    if (lost && !confirm(`Remove ${player.name}? Their score will be gone.`)) return Promise.resolve();
+    return this.change(play => removePlayer(play, player.id));
   }
 
   protected rename(player: PlayPlayer, event: Event): Promise<void> {
@@ -151,12 +152,7 @@ export class PlayersEditorComponent {
   }
 
   private add(who: Person & { isMe: boolean }): Promise<void> {
-    return this.change(play => {
-      const already = play.players.some(p => who.isMe ? p.isMe : who.userId ? p.userId === who.userId : p.guestId === who.guestId);
-      if (already || play.players.length >= 20) return play;
-      const team = play.scoring === 'teams' ? 'Team 1' : null;
-      return { ...play, players: [...play.players, { id: crypto.randomUUID(), ...who, score: null, team, won: false }] };
-    });
+    return this.change(play => addPlayer(play, who));
   }
 
   private async change(fn: (play: Play) => Play): Promise<void> {

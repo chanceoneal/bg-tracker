@@ -1,5 +1,6 @@
 import { Play } from './play.types';
 import {
+  addToClock,
   finish,
   formatClock,
   formatMinutes,
@@ -10,6 +11,7 @@ import {
   phase,
   playedOnFor,
   resume,
+  setClock,
   setGameMinutes,
   setSetupMinutes,
   setupSeconds,
@@ -146,6 +148,53 @@ describe('play times', () => {
     expect(edited.endedAt).toBe(iso(48));
     expect(edited.pauses).toEqual([]);
     expect(gameSeconds({ ...edited, status: 'finished' }, at(90))).toBe(48 * 60);
+  });
+
+  it('sets a running clock, which keeps counting', () => {
+    let p = resume(pause(startGame(play(), at(0)), at(10)), at(15));
+    p = setClock(p, 40 * 60, at(30));
+    expect(p.pauses).toEqual([]);
+    expect(gameSeconds(p, at(30))).toBe(40 * 60);
+    expect(gameSeconds(p, at(35))).toBe(45 * 60);
+    expect(setupSeconds(setClock(startSetup(play(), at(0)), 60, at(9)), at(10))).toBe(120);
+  });
+
+  it('keeps a paused clock paused at the time given', () => {
+    const p = setClock(pause(startGame(play(), at(0)), at(10)), 300, at(20));
+    expect(isPaused(p)).toBe(true);
+    expect(gameSeconds(p, at(50))).toBe(300);
+    expect(gameSeconds(resume(p, at(50)), at(51))).toBe(360);
+  });
+
+  it('keeps the setup time and its pauses when the game clock is set', () => {
+    let p = resume(pause(startSetup(play(), at(0)), at(2)), at(4));
+    p = startGame(p, at(10));
+    for (const minutes of [0, 5, 90]) {
+      const set = setClock(p, minutes * 60, at(30));
+      expect(setupSeconds(set, at(30))).toBe(8 * 60);
+      expect(gameSeconds(set, at(30))).toBe(minutes * 60);
+      expect(set.pauses).toHaveLength(1);
+      expect(Date.parse(set.setupStartedAt!)).toBeLessThanOrEqual(Date.parse(set.pauses[0].start));
+      expect(Date.parse(set.pauses[0].end!)).toBeLessThanOrEqual(Date.parse(set.gameStartedAt!));
+    }
+  });
+
+  it('adds to the clock and takes off, never below zero', () => {
+    const p = startGame(play(), at(0));
+    expect(gameSeconds(addToClock(p, 300, at(3)), at(3))).toBe(480);
+    expect(gameSeconds(addToClock(p, -300, at(3)), at(3))).toBe(0);
+  });
+
+  it('starts a clock left running overnight again from the time given', () => {
+    const p = setClock(startGame(play(), at(0)), 3600, at(30 * 60));
+    expect(isStale(p, at(30 * 60))).toBe(false);
+    expect(gameSeconds(p, at(30 * 60 + 1))).toBe(61 * 60);
+  });
+
+  it('sets no clock on a play that isn’t running', () => {
+    const ended = finish(startGame(play(), at(0)), at(5));
+    expect(setClock(ended, 60, at(9))).toBe(ended);
+    expect(addToClock(play(), 60, at(9))).toEqual(play());
   });
 
   it('gives an untimed play times counted back from when it was saved', () => {

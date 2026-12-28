@@ -129,6 +129,67 @@ describe('play screens', () => {
     expect(screen.el().textContent).toContain('How is it won?');
   });
 
+  it('changes players during a game, asking before a score is lost', async () => {
+    const id = await plays.start({ bggId: 7 }, 'Heat');
+    await plays.update(id, p => ({ ...p, gameStartedAt: new Date().toISOString() }));
+    const screen = await open(`/play/${id}`);
+    await screen.tap('Edit players');
+    await screen.tap('Add a player');
+    const name = screen.el().querySelector<HTMLInputElement>('app-players-editor input')!;
+    name.value = 'Sam';
+    name.dispatchEvent(new Event('input'));
+    name.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await screen.settle();
+    expect((await stored(id)).players.map(p => p.name)).toEqual(['A', 'Sam']);
+    expect((await stored(id)).gameStartedAt).not.toBeNull();
+
+    await plays.update(id, p => ({ ...p, players: p.players.map(x => (x.name === 'Sam' ? { ...x, score: 12 } : x)) }));
+    await screen.settle();
+    const remove = async () => {
+      screen.el().querySelector<HTMLButtonElement>('[aria-label="Remove Sam"]')!.click();
+      await screen.settle();
+    };
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await remove();
+    expect((await stored(id)).players).toHaveLength(2);
+    confirm.mockReturnValue(true);
+    await remove();
+    expect((await stored(id)).players.map(p => p.name)).toEqual(['A']);
+    await screen.tap('Done');
+    expect(screen.el().querySelector('app-players-editor')).toBeNull();
+  });
+
+  it('adjusts the clock of a running game', async () => {
+    const id = await plays.start({ bggId: 7 }, 'Heat');
+    await plays.update(id, p => ({ ...p, gameStartedAt: new Date().toISOString() }));
+    const screen = await open(`/play/${id}`);
+    const minutes = async () => Math.round((Date.now() - Date.parse((await stored(id)).gameStartedAt!)) / 60_000);
+    const set = async (value: string) => {
+      const field = screen.el().querySelector<HTMLInputElement>('#clock-minutes')!;
+      field.value = value;
+      field.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      await screen.settle();
+    };
+    await screen.tap('Adjust time');
+    await set('45');
+    expect(await minutes()).toBe(45);
+    await screen.tap('+5');
+    expect(await minutes()).toBe(50);
+    await set('-3');
+    expect(screen.el().querySelector('[role="alert"]')!.textContent).toContain('whole minutes');
+    expect(await minutes()).toBe(50);
+
+    const setup = screen.el().querySelector<HTMLInputElement>('[aria-label="Setup minutes"]')!;
+    setup.value = '10';
+    setup.dispatchEvent(new Event('change'));
+    await screen.settle();
+    expect(screen.el().textContent).toContain('Setup took 10 min');
+    await set('1435');
+    expect(screen.el().querySelector('[role="alert"]')!.textContent).toContain('24 hours');
+    expect(await minutes()).toBe(50);
+    expect((await stored(id)).endedAt).toBeNull();
+  });
+
   it('enters scores, preselects the best score as winner and saves once', async () => {
     const id = await plays.start({ bggId: 7 }, 'Heat');
     await plays.update(id, p => ({
