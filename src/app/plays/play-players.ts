@@ -1,4 +1,5 @@
 import { Play, PlayPlayer } from './play.types';
+import { withoutTurnsOf } from './play-turns';
 
 /** The server refuses more. */
 export const MAX_PLAYERS = 20;
@@ -16,9 +17,10 @@ export function addPlayer(play: Play, who: NewPlayer): Play {
 }
 
 /** Removes a player with what was entered for them. The last player stays. */
-export function removePlayer(play: Play, playerId: string): Play {
-  const players = play.players.filter(p => p.id !== playerId);
-  if (players.length === 0 || players.length === play.players.length) return play;
+export function removePlayer(before: Play, playerId: string, now = new Date()): Play {
+  const players = before.players.filter(p => p.id !== playerId);
+  if (players.length === 0 || players.length === before.players.length) return before;
+  const play = withoutTurnsOf(before, playerId, now);
   if (!play.sheet) return { ...play, players };
   const { [playerId]: _, ...values } = play.sheet.values;
   return { ...play, players, sheet: { ...play.sheet, values } };

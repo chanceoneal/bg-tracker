@@ -1,5 +1,6 @@
 import { CanDeactivateFn, CanMatchFn, Routes } from '@angular/router';
 import { authGuard } from './services/auth.guard';
+import { playFlowMatcher } from './plays/play-flow/play-flow-matcher';
 import { ShellComponent } from './shell/shell';
 
 /** Addresses without a BoardGameGeek ID fall through to the redirect at the end. */
@@ -91,7 +92,7 @@ export const routes: Routes = [
         data: { back: '/play' },
       },
       {
-        path: 'play/:id',
+        matcher: playFlowMatcher,
         loadComponent: () => import('./plays/play-flow/play-flow').then(m => m.PlayFlowComponent),
         title: 'Play',
         data: { back: '/play' },

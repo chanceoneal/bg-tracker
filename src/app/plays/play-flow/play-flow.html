@@ -8,7 +8,9 @@
     </p>
     <a routerLink="/play" [class]="ui.quiet" class="mt-2">Back to Play</a>
   } @else if (p) {
-    @if (step() !== 'saved') {
+    <!-- With turn timers, the header's title is enough: the clocks and buttons should fit one screen. -->
+    @let turning = step() === 'timer' && phase() === 'game' && !!p.turns;
+    @if (step() !== 'saved' && step() !== 'scores' && !turning) {
       <div class="flex items-center gap-3">
         <app-game-thumb [bggId]="p.bggId" />
         <div class="min-w-0 flex-1">
@@ -30,6 +32,7 @@
       @case ('players') {
         <h2 [class]="ui.heading">Players</h2>
         <app-players-editor [play]="p" />
+        <app-turn-timers class="mt-4" [play]="p" />
         <div class="mt-5 flex flex-col gap-2">
           <button type="button" [class]="ui.primary" [disabled]="busy()" (click)="startSetup()">
             <i class="fa-solid fa-clock" aria-hidden="true"></i>Start setup
@@ -42,60 +45,116 @@
       }
 
       @case ('timer') {
-        @if (phase() === 'game' && setupTook(); as took) {
+        @if (phase() === 'game' && !turning && setupTook(); as took) {
           <p class="mt-4 flex items-center gap-2 rounded-xl bg-green-100 px-3.5 py-2.5 text-[13px] text-green-800 dark:bg-green-500/15 dark:text-green-300">
             <i class="fa-solid fa-check" aria-hidden="true"></i>Setup took <b>{{ took }}</b>
           </p>
         }
-        <div class="mt-4 rounded-[14px] border px-4 py-6 text-center" [class]="ui.card">
-          <p class="text-[13px] font-semibold uppercase tracking-wider" [class]="ui.muted">{{ phase() === 'setup' ? 'Setup' : 'Game' }}</p>
-          <p class="my-1 text-5xl font-extrabold tabular-nums" [class.opacity-50]="paused()" role="timer" [attr.aria-label]="clockLabel()">
+        <div class="rounded-[14px] border px-4 text-center" [class.mt-4]="!turning" [class]="ui.card + (turning ? ' py-2' : ' py-6')">
+          <p class="text-[13px] font-semibold uppercase tracking-wider" [class]="ui.muted">
+            {{ phase() === 'setup' ? 'Setup' : 'Game' }}@if (phase() === 'game' && (rounds() || p.round)) { · Round {{ round() }} }
+          </p>
+          <p class="my-1 font-extrabold tabular-nums" [class]="turning ? 'text-2xl' : 'text-5xl'" [class.opacity-50]="paused()" role="timer" [attr.aria-label]="clockLabel()">
             {{ phase() === 'setup' ? setupClock() : gameClock() }}
           </p>
-          <p class="text-[13px]" [class]="ui.muted">
-            @if (stale()) { Started yesterday · Finish, adjust the time or discard }
-            @else if (paused()) { Paused }
-            @else { Keeps counting if you lock your phone or close the app }
-          </p>
-          <button type="button" class="mt-2 min-h-11 cursor-pointer px-4 font-semibold text-blue-600 dark:text-blue-400"
-            [attr.aria-expanded]="adjusting()" (click)="adjusting.set(!adjusting())">{{ adjusting() ? 'Done adjusting' : 'Adjust time' }}</button>
+          @if (!turning || stale() || paused()) {
+            <p class="text-[13px]" [class]="ui.muted">
+              @if (stale()) { Started yesterday · Finish, adjust the time or discard }
+              @else if (paused()) { Paused }
+              @else { Keeps counting if you lock your phone or close the app }
+            </p>
+          }
         </div>
+        @if (roundOver()) {
+          <div class="mt-3 flex flex-col gap-2">
+            <button type="button" [class]="ui.primary" [disabled]="busy() || stale()" (click)="startNextRound()">Start round {{ round() + 1 }}</button>
+            <button type="button" [class]="ui.quiet" [disabled]="busy() || stale()" (click)="reopenRound()">Round {{ round() }} isn’t over yet</button>
+          </div>
+        }
+        <ng-template #buttons>
+          <div class="mt-4 grid grid-cols-2 gap-2">
+            @if (paused()) {
+              <button type="button" [class]="ui.secondary" [disabled]="busy()" (click)="resume()">
+                <i class="fa-solid fa-play" aria-hidden="true"></i>Resume
+              </button>
+            } @else {
+              <button type="button" [class]="ui.secondary" [disabled]="busy() || stale()" (click)="pause()">
+                <i class="fa-solid fa-pause" aria-hidden="true"></i>Pause
+              </button>
+            }
+            @if (phase() === 'setup') {
+              <button type="button" [class]="ui.primary" [disabled]="busy()" (click)="startGame()">Start game</button>
+            } @else {
+              <button type="button" [class]="ui.secondary" (click)="scores()">
+                <i class="fa-solid fa-table-list" aria-hidden="true"></i>Scoresheet
+              </button>
+              @if (canEndRound()) {
+                <button type="button" [class]="turning ? ui.secondary : ui.primary" [disabled]="busy() || stale()" (click)="endRound()">End round</button>
+              }
+              <button type="button" [class]="turning || rounds() || p.round ? ui.secondary : ui.primary" [class.col-span-2]="!canEndRound()" [disabled]="busy()" (click)="finish()">Finish</button>
+            }
+          </div>
+        </ng-template>
+        @if (turning) {
+          <app-turn-timers class="mt-3" [play]="p"><ng-container [ngTemplateOutlet]="buttons" /></app-turn-timers>
+        } @else {
+          <ng-container [ngTemplateOutlet]="buttons" />
+          <app-turn-timers class="mt-4" [play]="p" />
+        }
+        <div class="mt-2 flex">
+          @if (turning) {
+            <button type="button" [class]="ui.quiet" class="flex-1" [attr.aria-expanded]="editingPlayers()" (click)="editingPlayers.set(!editingPlayers())">
+              {{ editingPlayers() ? 'Done' : 'Edit players' }}
+            </button>
+          }
+          <button type="button" [class]="ui.quiet" class="flex-1" [attr.aria-expanded]="adjusting()" (click)="adjusting.set(!adjusting())">
+            {{ adjusting() ? 'Done adjusting' : 'Adjust time' }}
+          </button>
+        </div>
+        @if (turning && editingPlayers()) {
+          <app-players-editor class="block" [play]="p" />
+        }
         @if (adjusting()) {
           <app-clock-editor class="mt-2 block" [play]="p" />
         }
-        <div class="mt-4 flex gap-2">
-          @if (paused()) {
-            <button type="button" [class]="ui.secondary" class="flex-1" [disabled]="busy()" (click)="resume()">
-              <i class="fa-solid fa-play" aria-hidden="true"></i>Resume
-            </button>
-          } @else {
-            <button type="button" [class]="ui.secondary" class="flex-1" [disabled]="busy() || stale()" (click)="pause()">
-              <i class="fa-solid fa-pause" aria-hidden="true"></i>Pause
-            </button>
-          }
-          @if (phase() === 'setup') {
-            <button type="button" [class]="ui.primary" class="flex-[2]" [disabled]="busy()" (click)="startGame()">Start game</button>
-          } @else {
-            <button type="button" [class]="ui.primary" class="flex-[2]" [disabled]="busy()" (click)="finish()">Finish</button>
-          }
-        </div>
         <h2 [class]="ui.heading">Photos</h2>
         <app-photos-editor [playId]="p.id" />
         <div class="mt-4 flex flex-col gap-2">
-          <button type="button" [class]="ui.quiet" (click)="scores()">Scores so far</button>
+          @if (phase() === 'setup') {
+            <button type="button" [class]="ui.quiet" (click)="scores()">Scores so far</button>
+          }
           <button type="button" [class]="ui.danger" [disabled]="busy()" (click)="discard()">Discard</button>
         </div>
       }
 
       @case ('scores') {
-        <h2 [class]="ui.heading">Scores</h2>
-        <app-scores-editor [play]="p" />
-        <div class="mt-5 flex flex-col gap-2">
-          <button type="button" [class]="ui.primary" [disabled]="busy()" (click)="toFinish()">Next</button>
-          @if (phase() !== 'ended') {
-            <button type="button" [class]="ui.quiet" (click)="backFromScores()">{{ phase() === 'not_started' ? 'Back to players' : 'Back to the timer' }}</button>
-          }
-        </div>
+        @if (roundOver()) {
+          <p class="font-semibold" role="status">Round {{ round() }} is over. Add its points.</p>
+        }
+        <app-scores-editor [play]="p" [scoresFirst]="true" [round]="p.round?.number ?? null">
+          <div class="mt-4 flex flex-col gap-2">
+            @if (phase() === 'game') {
+              @if (roundOver()) {
+                <button type="button" [class]="lastRound() ? ui.secondary : ui.primary" [disabled]="busy() || stale()" (click)="startNextRound()">Start round {{ round() + 1 }}</button>
+                <button type="button" [class]="lastRound() ? ui.primary + ' order-first' : ui.secondary" [disabled]="busy()" (click)="finishGame()">Finish game</button>
+                <button type="button" [class]="ui.quiet" (click)="leaveScores()">{{ p.turns ? 'Change the turn order' : 'Back to the timer' }}</button>
+              } @else {
+                <button type="button" [class]="ui.primary" (click)="leaveScores()">Back to the timer</button>
+                @if (canEndRound()) {
+                  <button type="button" [class]="ui.secondary" [disabled]="busy() || stale()" (click)="endRound()">End round</button>
+                }
+                <button type="button" [class]="ui.quiet" [disabled]="busy()" (click)="finishGame()">Finish game</button>
+              }
+            } @else if (phase() === 'setup') {
+              <button type="button" [class]="ui.primary" (click)="leaveScores()">Back to the timer</button>
+            } @else {
+              <button type="button" [class]="ui.primary" [disabled]="busy()" (click)="toFinish()">Next</button>
+              @if (phase() === 'not_started') {
+                <button type="button" [class]="ui.quiet" (click)="leaveScores()">Back to players</button>
+              }
+            }
+          </div>
+        </app-scores-editor>
       }
 
       @case ('finish') {
@@ -110,9 +169,10 @@
         <app-photos-editor [playId]="p.id" />
         <h2 [class]="ui.heading">Times</h2>
         <app-times-editor [play]="p" />
+        <app-turn-times [play]="p" />
         <div class="mt-5 flex flex-col gap-2">
           <button type="button" [class]="ui.primary" [disabled]="busy()" (click)="save()">Save play</button>
-          <button type="button" [class]="ui.quiet" (click)="scores()">Back to scores</button>
+          <button type="button" [class]="ui.quiet" (click)="scores(true)">Back to scores</button>
         </div>
       }
 

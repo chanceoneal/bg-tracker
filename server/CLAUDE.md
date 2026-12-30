@@ -45,7 +45,7 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 
 ## Plays and photos
 
-- Plays, guests, ratings and photo records are synced tables (`src/plays/schemas.ts` holds their rules). A play's players and pauses are JSON fields. Ratings have one record per user and game, with an ID the device derives.
+- Plays, guests, ratings and photo records are synced tables (`src/plays/schemas.ts` holds their rules). A play's players, pauses, `turns` (turn timers) and `round` are JSON fields. The last two stay with the logger: a shared play leaves them out. Ratings have one record per user and game, with an ID the device derives.
 - `PUT /api/photos/:id` stores a play photo's JPEG (at most 3 MB) in R2 (`PHOTOS`, bucket `bg-tracker-photos`) under `photos/<userId>/<id>.jpg`. Its `play_photos` record must already have synced: 404 without it, 410 once it is deleted. The upload sets the record's server field `uploaded` with a new sequence number, so other devices learn it arrived. `GET /api/photos/:id` serves it to its owner and the play's viewers, `private` and `nosniff`. `PHOTOS_LIMITER` allows 60 photo requests a minute per user.
 
 ## Reading scores from photos

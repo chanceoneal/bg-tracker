@@ -1,5 +1,6 @@
 import { Play } from './play.types';
-import { formatClock, gameSeconds, isPaused, isStale, phase, setupSeconds } from './play-times';
+import { formatClock, formatSigned, gameSeconds, isPaused, isStale, phase, setupSeconds } from './play-times';
+import { adminSeconds, playerClock } from './play-turns';
 
 /** "You, Sam and Priya". */
 export function playerNames(play: Play): string {
@@ -16,15 +17,23 @@ export function resultText(play: Play): string | null {
   return `${list} won`;
 }
 
-/** What a running play's clock shows: "Setup 4:12", "Game 32:05 · Paused", "Started yesterday · Finish or discard". */
+/** What a running play's clock shows: "Setup 4:12", "Game 32:05 · Paused", "Sam 1:20 · Game 32:05", "Started yesterday · Finish or discard". */
 export function runningText(play: Play, now: Date): string {
   if (isStale(play, now)) return 'Started yesterday · Finish or discard';
   const current = phase(play);
   const paused = isPaused(play) ? ' · Paused' : '';
   if (current === 'setup') return `Setup ${formatClock(setupSeconds(play, now) ?? 0)}${paused}`;
-  if (current === 'game') return `Game ${formatClock(gameSeconds(play, now) ?? 0)}${paused}`;
+  if (current === 'game') return `${turnText(play, now)}Game ${formatClock(gameSeconds(play, now) ?? 0)}${paused}`;
   if (current === 'ended') return 'Entering scores';
   return 'Choosing players';
+}
+
+/** The running turn or Admin clock: "Sam 1:20 · ", or '' when none runs. */
+function turnText(play: Play, now: Date): string {
+  const { turns } = play;
+  if (turns?.clock === 'admin') return `Admin ${formatClock(adminSeconds(play, now))} · `;
+  const player = turns?.clock === 'player' && play.players.find(p => p.id === turns.player);
+  return player ? `${player.name} ${formatSigned(playerClock(play, player.id, now).shown)} · ` : '';
 }
 
 /** "21 Dec", or "21 Dec 2025" outside this year. */

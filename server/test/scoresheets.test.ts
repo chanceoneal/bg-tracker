@@ -114,6 +114,38 @@ describe('a play’s scoresheet', () => {
   });
 });
 
+describe('turn timers and rounds', () => {
+  const turnsOf = (id: string, over: Rec = {}) => ({
+    order: [id], limits: { [id]: 90 }, limitPer: 'game', admin: true, player: id, clock: 'admin',
+    since: '2026-12-30T19:00:00.000Z', turnSpent: 500, spent: { [id]: 1500 }, adminSpent: 0, ...over,
+  });
+
+  it('are kept by a push that leaves them out, cleared by null, and stay with the logger', async () => {
+    const [a, b] = await friends();
+    const mine = me();
+    const record: Rec = play([mine, player({ userId: b.user.id })], { turns: turnsOf(mine.id), round: { number: 2, over: true } });
+    const stored = async () => (await pull(a)).changes['plays']![0]!;
+    expect((await pushAll(a, ['plays', record]))[0]!.status).toBe('ok');
+    expect(await stored()).toMatchObject({ turns: record['turns'], round: record['round'] });
+    const theirs = (await shared(b))[0]!;
+    expect(theirs).not.toHaveProperty('turns');
+    expect(theirs).not.toHaveProperty('round');
+
+    const { turns: _, round: __, ...old } = record;
+    await pushAll(a, ['plays', old]);
+    expect(await stored()).toMatchObject({ turns: record['turns'], round: record['round'] });
+    await pushAll(a, ['plays', { ...record, turns: null, round: null }]);
+    expect(await stored()).toMatchObject({ turns: null, round: null });
+  });
+
+  it('are refused with times that make no sense', async () => {
+    const a = await registerUser();
+    const mine = me();
+    expect((await pushAll(a, ['plays', play([mine], { turns: turnsOf(mine.id, { adminSpent: -1 }) })]))[0]!.status).toBe('rejected');
+    expect((await pushAll(a, ['plays', play([mine], { round: { number: 0, over: false } })]))[0]!.status).toBe('rejected');
+  });
+});
+
 describe('friends’ scoresheets', () => {
   it('requires a login and a game', async () => {
     expect((await api('/api/friends/scoresheets/1')).status).toBe(401);

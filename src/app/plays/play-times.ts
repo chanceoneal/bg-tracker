@@ -1,4 +1,4 @@
-import { Pause, Play } from './play.types';
+import { Pause, Play, TurnTimers } from './play.types';
 
 /** Where a play's timers are. A play saved without timing stays `not_started`. */
 export type Phase = 'not_started' | 'setup' | 'game' | 'ended';
@@ -68,8 +68,55 @@ export function gameSeconds(play: Play, now: Date): number | null {
   return seconds(play, play.gameStartedAt, play.endedAt, now);
 }
 
+/** Milliseconds the running turn or Admin clock has counted since it was last stored. */
+export function unsettledMs(play: Play, now: Date): number {
+  const { turns } = play;
+  if (!turns?.since || turns.clock === null) return 0;
+  const [start, end] = [ms(turns.since), clockNow(play, now)];
+  return Math.max(0, end - start - pausedWithin(play.pauses, start, end, end));
+}
+
+/** Stores what the running turn or Admin clock has counted. Do this before anything moves the pauses. */
+export function settleTurns(play: Play, now: Date): Play {
+  const { turns } = play;
+  if (!turns || turns.clock === null) return play;
+  const counted = unsettledMs(play, now);
+  const next: TurnTimers = { ...turns, since: iso(now.getTime()) };
+  if (turns.clock === 'admin') next.adminSpent += counted;
+  else if (turns.player !== null) {
+    next.turnSpent += counted;
+    next.spent = { ...turns.spent, [turns.player]: (turns.spent[turns.player] ?? 0) + counted };
+  }
+  return { ...play, turns: next };
+}
+
+/** Stops every turn timer for good, keeping their times. */
+export function stopTurns(play: Play, now: Date): Play {
+  const settled = settleTurns(play, now);
+  if (!settled.turns) return play;
+  return { ...settled, turns: { ...settled.turns, player: null, clock: null, since: null, turnSpent: 0 } };
+}
+
+/** The players in turn order: as arranged, then anyone who joined since. */
+export function turnOrder(play: Play): string[] {
+  const ids = play.players.map(p => p.id);
+  const arranged = (play.turns?.order ?? []).filter(id => ids.includes(id));
+  return [...arranged, ...ids.filter(id => !arranged.includes(id))];
+}
+
+/** Starts a new turn of `playerId`, ending whichever clock ran and any pause. */
+export function beginTurn(play: Play, playerId: string, now: Date): Play {
+  const settled = settleTurns(play, now);
+  if (!settled.turns) return play;
+  return {
+    ...settled,
+    pauses: closePause(play.pauses, now),
+    turns: { ...settled.turns, player: playerId, clock: 'player', since: iso(now.getTime()), turnSpent: 0 },
+  };
+}
+
 /** Ends an open pause at `now`. */
-function closePause(pauses: Pause[], now: Date): Pause[] {
+export function closePause(pauses: Pause[], now: Date): Pause[] {
   const last = pauses.at(-1);
   return last && last.end === null ? [...pauses.slice(0, -1), { start: last.start, end: iso(now.getTime()) }] : pauses;
 }
@@ -79,17 +126,18 @@ export function startSetup(play: Play, now: Date): Play {
   return { ...play, setupStartedAt: iso(now.getTime()) };
 }
 
-/** Starts the game, from setup or straight from the players screen. A running pause ends here. */
+/** Starts the game, from setup or straight from the players screen, and the first player's turn. A running pause ends here. */
 export function startGame(play: Play, now: Date): Play {
   const current = phase(play);
   if (current !== 'not_started' && current !== 'setup') return play;
-  return { ...play, gameStartedAt: iso(now.getTime()), pauses: closePause(play.pauses, now) };
+  const started = { ...play, gameStartedAt: iso(now.getTime()), pauses: closePause(play.pauses, now) };
+  return beginTurn(started, turnOrder(started)[0], now);
 }
 
-/** Stops the game clock. A running pause ends here. */
+/** Stops the game clock and the turn timers. A running pause ends here. */
 export function finish(play: Play, now: Date): Play {
   if (phase(play) !== 'game') return play;
-  return { ...play, endedAt: iso(now.getTime()), pauses: closePause(play.pauses, now) };
+  return { ...stopTurns(play, now), endedAt: iso(now.getTime()), pauses: closePause(play.pauses, now) };
 }
 
 export function pause(play: Play, now: Date): Play {
@@ -148,7 +196,7 @@ export function setGameMinutes(play: Play, minutes: number | null, savedAt: Date
 
 /**
  * Makes the running clock show `seconds` at `now` by moving its start, and drops that phase's pauses.
- * A paused clock stays paused. A finished setup moves along, so its length is kept.
+ * A paused clock stays paused. A finished setup moves along, so its length is kept. Turn timers keep their times.
  */
 export function setClock(play: Play, seconds: number, now: Date): Play {
   const current = phase(play);
@@ -159,7 +207,7 @@ export function setClock(play: Play, seconds: number, now: Date): Play {
   const pauses = withoutPausesBetween(play.pauses, from, Infinity).map(p => ({ start: moved(p.start), end: p.end && moved(p.end) }));
   if (isPaused(play)) pauses.push({ start: iso(now.getTime()), end: null });
   return {
-    ...play,
+    ...settleTurns(play, now),
     setupStartedAt: play.setupStartedAt && moved(play.setupStartedAt),
     gameStartedAt: play.gameStartedAt && moved(play.gameStartedAt),
     pauses,
@@ -185,6 +233,11 @@ export function formatClock(totalSeconds: number): string {
   const s = totalSeconds % 60;
   const pad = (n: number) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+/** As `formatClock`, with a minus sign for a countdown that is past zero: "−0:12". */
+export function formatSigned(totalSeconds: number): string {
+  return totalSeconds < 0 ? `−${formatClock(-totalSeconds)}` : formatClock(totalSeconds);
 }
 
 /** "6 min", "1 h 12 min", rounded to the nearest minute. */

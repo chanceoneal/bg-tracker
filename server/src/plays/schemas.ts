@@ -4,6 +4,7 @@ import { playSheetSchema, twoDecimals, withoutStrays } from './sheet-schemas.js'
 export const PLAY_STATUSES = ['in_progress', 'finished'] as const;
 export const SCORINGS = ['highest', 'lowest', 'coop', 'teams', 'none'] as const;
 export const COOP_RESULTS = ['won', 'lost'] as const;
+const MAX_PLAYERS = 20;
 /** The largest photo the server stores, in bytes. */
 export const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 
@@ -37,6 +38,24 @@ const player = v.object({
 });
 
 const pause = v.object({ start: timestamp('Pause start'), end: v.nullable(timestamp('Pause end')) });
+
+const spentMs = v.pipe(v.number(), v.integer('Turn times must be whole milliseconds'), v.minValue(0, "Turn times can't be negative"));
+/** Whether it fits the players and times is never checked: that would lose the play. */
+const turnTimers = v.object({
+  order: v.pipe(v.array(uuid('Turn order')), v.maxLength(MAX_PLAYERS, `A play can have at most ${MAX_PLAYERS} players`)),
+  /** Player id to seconds. */
+  limits: v.record(uuid('Limit'), v.pipe(positiveInt('A limit'), v.maxValue(86_400, 'A limit can be at most 24 hours'))),
+  limitPer: v.picklist(['game', 'turn'], 'limitPer must be game or turn'),
+  admin: v.boolean(),
+  player: v.nullable(uuid('Turn player')),
+  clock: v.nullable(v.picklist(['player', 'admin'], 'clock must be player or admin')),
+  since: v.nullable(timestamp('Turn start')),
+  turnSpent: spentMs,
+  /** Player id to milliseconds. */
+  spent: v.record(uuid('Turn time'), spentMs),
+  adminSpent: spentMs,
+});
+const playRound = v.object({ number: positiveInt('Round'), over: v.boolean() });
 
 type PlayShape = {
   status: (typeof PLAY_STATUSES)[number];
@@ -99,13 +118,16 @@ export const playSchema = v.pipe(
     players: v.pipe(
       v.array(player),
       v.minLength(1, 'A play needs at least one player'),
-      v.maxLength(20, 'A play can have at most 20 players'),
+      v.maxLength(MAX_PLAYERS, `A play can have at most ${MAX_PLAYERS} players`),
     ),
     notes: v.nullable(v.pipe(v.string(), v.maxLength(2000, 'Notes must be at most 2000 characters'))),
     /** The game night it was started from. Never checked: a play isn't refused because its night is over. */
     nightId: v.optional(v.nullable(uuid('nightId')), null),
     /** Left out by older app versions, which must not clear it: see `keepIfMissing`. */
     sheet: v.optional(v.nullable(playSheetSchema)),
+    /** Turn timers and the round being played, kept for the logger only. Newer than `sheet`, with the same rule. */
+    turns: v.optional(v.nullable(turnTimers)),
+    round: v.optional(v.nullable(playRound)),
   }),
   v.check((p) => (p.bggId === null) !== (p.placeholderId === null), 'A play needs either a game or a placeholder, not both'),
   v.check((p) => p.coopResult === null || p.scoring === 'coop', 'coopResult is only for co-op games'),

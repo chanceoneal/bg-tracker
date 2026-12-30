@@ -30,6 +30,35 @@ export type PlayPlayer = {
   won: boolean;
 };
 
+/**
+ * Whose time is counted next to the game clock: one clock per player, and one for admin. What a clock
+ * has counted is stored whenever it stops; the running one goes on from `since`, without the play's pauses.
+ */
+export type TurnTimers = {
+  /** Player IDs in turn order. Read it through `turnOrder`, which knows who joined or left. */
+  order: string[];
+  /** Player ID to the seconds they have. A player without one counts up. */
+  limits: Record<string, number>;
+  /** Whether a limit is for all of a player's turns together, or for each one. */
+  limitPer: 'game' | 'turn';
+  /** Whether there is an Admin clock. */
+  admin: boolean;
+  /** Whose turn it is, also while the Admin clock runs; null before the first turn. */
+  player: string | null;
+  /** The clock that runs, or null for none. */
+  clock: 'player' | 'admin' | null;
+  /** When what is stored was last brought up to date; null when no clock runs. */
+  since: string | null;
+  /** Milliseconds of the current turn up to `since`. They are in `spent` too. */
+  turnSpent: number;
+  /** Player ID to milliseconds up to `since`. */
+  spent: Record<string, number>;
+  adminSpent: number;
+};
+
+/** The round being played, or the one that just ended while its scores are entered. */
+export type PlayRound = { number: number; over: boolean };
+
 export type Play = {
   id: string;
   status: PlayStatus;
@@ -50,6 +79,10 @@ export type Play = {
   nightId?: string | null;
   /** The rows it was scored with and what was entered. The totals are in each player's `score`. Missing on older plays. */
   sheet?: PlaySheet | null;
+  /** Null without turn timers. Missing on older plays. */
+  turns?: TurnTimers | null;
+  /** Null until a round is ended. Missing on older plays. */
+  round?: PlayRound | null;
   createdAt?: string;
   updatedAt: string;
 };

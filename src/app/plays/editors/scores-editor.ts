@@ -1,10 +1,11 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { CoopResult, Play, PlayPlayer, PlaySheet, SCORINGS, Scoring } from '../play.types';
 import { ranks, teamTotals, withScoring } from '../play-result';
 import { PlaysService } from '../plays.service';
-import { SheetContent, addRound, copyForPlay, hasRounds, hasValues, isOn, lastRoundHasValues, removeLastRound, setValue, toggleRow, MAX_ROUNDS } from '../scoresheet';
+import { SheetContent, addRound, copyForPlay, withRounds, hasRounds, hasValues, isOn, lastRoundHasValues, removeLastRound, setValue, toggleRow, MAX_ROUNDS } from '../scoresheet';
 import { ScoresheetsService } from '../scoresheets.service';
 import { SheetOffersComponent } from '../sheet-offers';
 import { liveSignal } from '../../sync/live-signal';
@@ -14,21 +15,15 @@ import { SheetEntry, SheetTableComponent } from './sheet-table';
 
 /**
  * How the game is won, and the scores: on the game's scoresheet when it has one, else one per
- * player, ranked as they are typed.
+ * player, ranked as they are typed. What is put inside it shows right below the scores.
  */
 @Component({
   selector: 'app-scores-editor',
-  imports: [RouterLink, ScoreInputComponent, SheetTableComponent, SheetOffersComponent],
+  imports: [NgTemplateOutlet, RouterLink, ScoreInputComponent, SheetTableComponent, SheetOffersComponent],
   template: `
-    <fieldset>
-      <legend class="mb-2 text-[13px] font-semibold" [class]="ui.muted">How is it won?</legend>
-      <div class="flex flex-wrap gap-2">
-        @for (option of scorings; track option.value) {
-          <button type="button" [class]="ui.chip + ' ' + (play().scoring === option.value ? ui.chipOn : ui.chipOff)"
-            [attr.aria-pressed]="play().scoring === option.value" (click)="setScoring(option.value)">{{ option.label }}</button>
-        }
-      </div>
-    </fieldset>
+    @if (!scoresFirst()) {
+      <ng-container [ngTemplateOutlet]="howWon" />
+    }
 
     @if (play().scoring === 'coop') {
       <div class="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Result">
@@ -45,15 +40,10 @@ import { SheetEntry, SheetTableComponent } from './sheet-table';
 
     @if (showScores()) {
       @if (sheet(); as sheet) {
-        @if (optionalRows().length > 0) {
-          <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Optional rows">
-            @for (row of optionalRows(); track row.id) {
-              <button type="button" [class]="ui.chip + ' ' + (isOn(sheet, row) ? ui.chipOn : ui.chipOff)"
-                [attr.aria-pressed]="isOn(sheet, row)" (click)="toggle(row.id)">{{ row.name }}</button>
-            }
-          </div>
+        @if (!scoresFirst()) {
+          <ng-container [ngTemplateOutlet]="optional" />
         }
-        <app-sheet-table class="mt-4" [players]="play().players" [sheet]="sheet" [ranks]="ranked()" [editable]="true"
+        <app-sheet-table class="mt-4" [short]="scoresFirst()" [round]="round()" [players]="play().players" [sheet]="sheet" [ranks]="ranked()" [editable]="true"
           (entered)="enter($event)" (refused)="error.set($event)" />
         @if (rounds()) {
           <div class="mt-2 flex gap-2">
@@ -107,6 +97,47 @@ import { SheetEntry, SheetTableComponent } from './sheet-table';
       @if (unscored().length > 0 && unscored().length < play().players.length) {
         <p class="mt-2 text-[13px]" [class]="ui.muted">{{ unscoredText() }}</p>
       }
+      @if (!scoresFirst()) {
+        <ng-container [ngTemplateOutlet]="sheetLinks" />
+      }
+    }
+    <ng-content />
+    @if (scoresFirst()) {
+      <button type="button" [class]="ui.quiet" class="mt-1" [attr.aria-expanded]="optionsOpen()" (click)="options.set(!optionsOpen())">
+        {{ optionalRows().length > 0 && showScores() ? 'How is it won, and optional rows' : 'How is it won?' }}<span class="ml-1.5 font-normal" [class]="ui.muted">{{ scoringLabel() }}</span>
+        <i class="fa-solid ml-2 text-xs" [class]="optionsOpen() ? 'fa-chevron-up' : 'fa-chevron-down'" aria-hidden="true"></i>
+      </button>
+      @if (optionsOpen()) {
+        <ng-container [ngTemplateOutlet]="howWon" />
+        <ng-container [ngTemplateOutlet]="optional" />
+      }
+      @if (showScores()) {
+        <ng-container [ngTemplateOutlet]="sheetLinks" />
+      }
+    }
+
+    <ng-template #howWon>
+      <fieldset>
+        <legend class="mb-2 text-[13px] font-semibold" [class]="ui.muted">How is it won?</legend>
+        <div class="flex flex-wrap gap-2">
+          @for (option of scorings; track option.value) {
+            <button type="button" [class]="ui.chip + ' ' + (play().scoring === option.value ? ui.chipOn : ui.chipOff)"
+              [attr.aria-pressed]="play().scoring === option.value" (click)="setScoring(option.value)">{{ option.label }}</button>
+          }
+        </div>
+      </fieldset>
+    </ng-template>
+    <ng-template #optional>
+      @if (showScores() && optionalRows().length > 0) {
+        <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Optional rows">
+          @for (row of optionalRows(); track row.id) {
+            <button type="button" [class]="ui.chip + ' ' + (isOn(sheet()!, row) ? ui.chipOn : ui.chipOff)"
+              [attr.aria-pressed]="isOn(sheet()!, row)" (click)="toggle(row.id)">{{ row.name }}</button>
+          }
+        </div>
+      }
+    </ng-template>
+    <ng-template #sheetLinks>
       @if (sheet()) {
         <div class="mt-1 flex flex-wrap">
           <button type="button" [class]="ui.quiet" class="flex-1" (click)="justTotals()">Just totals</button>
@@ -120,7 +151,7 @@ import { SheetEntry, SheetTableComponent } from './sheet-table';
           <app-sheet-offers [bggId]="bggId" (use)="copy($event)" />
         }
       }
-    }
+    </ng-template>
     @if (error()) {
       <p [class]="ui.error" role="alert">{{ error() }}</p>
     }
@@ -129,6 +160,10 @@ import { SheetEntry, SheetTableComponent } from './sheet-table';
 export class ScoresEditorComponent {
   private readonly plays = inject(PlaysService);
   readonly play = input.required<Play>();
+  /** For the table: the scores come first, and how the game is won is folded away below them. */
+  readonly scoresFirst = input(false);
+  /** The round being scored, to scroll to. */
+  readonly round = input<number | null>(null);
   protected readonly ui = ui;
   protected readonly scorings = SCORINGS;
   protected readonly error = signal('');
@@ -152,7 +187,7 @@ export class ScoresEditorComponent {
     const mode = this.mode();
     const [game, plays] = [this.gameSheet(), this.plays.plays()];
     if (!game || plays === undefined || mode === 'totals' || (mode === null && players.some(p => p.score !== null))) return null;
-    return copyForPlay(game, this.lastOff());
+    return withRounds(copyForPlay(game, this.lastOff()), this.play().round?.number ?? 1);
   });
   /** The optional rows left out the last time this game was played with a sheet. */
   private readonly lastOff = computed(() => {
@@ -160,6 +195,10 @@ export class ScoresEditorComponent {
     const last = this.plays.finished().find(p => p.id !== id && p.sheet && p.bggId === bggId && p.placeholderId === placeholderId);
     return last?.sheet?.off ?? [];
   });
+  /** Whether the settings below the scores show; null until the user says. Without scores they are all there is. */
+  protected readonly options = linkedSignal<string, boolean | null>({ source: this.playId, computation: () => null });
+  protected readonly optionsOpen = computed(() => this.options() ?? this.play().scoring === 'none');
+  protected readonly scoringLabel = computed(() => SCORINGS.find(s => s.value === this.play().scoring)!.label);
   protected readonly optionalRows = computed(() => this.sheet()?.rows.filter(r => r.optional) ?? []);
   protected readonly rounds = computed(() => !!this.sheet() && hasRounds(this.sheet()!));
   protected readonly sheetLink = computed(() => {
