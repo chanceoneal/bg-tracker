@@ -7,8 +7,8 @@ import { PageTitle } from '../../shell/page-title';
 import { liveSignal } from '../../sync/live-signal';
 import { PlaysService } from '../plays.service';
 import { ScoreInputComponent } from '../editors/score-input';
-import { RowKind, SCORINGS, SheetOption, SheetRow, SheetScoring } from '../play.types';
-import { MAX_LABEL, MAX_OPTIONS, MAX_ROWS, SheetContent, changeRows, cleanRow, localId, newRow, problemWith, rowText } from '../scoresheet';
+import { RowKind, SCORINGS, SheetOption, SheetRow, SheetScoring, Scoresheet } from '../play.types';
+import { MAX_LABEL, MAX_OPTIONS, MAX_ROUNDS, MAX_ROWS, SheetContent, changeRows, cleanRow, fixNeeds, hasRounds, localId, needFor, newRow, problemWith, rowText } from '../scoresheet';
 import { ScoresheetsService, SheetGame } from '../scoresheets.service';
 import { SheetOffersComponent } from '../sheet-offers';
 import { ui } from '../ui';
@@ -43,6 +43,7 @@ export class ScoresheetPageComponent {
   protected readonly maxLabel = MAX_LABEL;
   protected readonly maxOptions = MAX_OPTIONS;
   protected readonly maxRows = MAX_ROWS;
+  protected readonly maxRounds = MAX_ROUNDS;
   protected readonly rowText = rowText;
 
   private readonly params = toSignal(this.route.paramMap, { requireSync: true });
@@ -74,30 +75,40 @@ export class ScoresheetPageComponent {
   protected readonly loaded = computed(() => this.sheets.loaded());
   protected readonly saved = computed(() => this.sheets.find(this.game()));
   protected readonly rows = signal<SheetRow[]>([]);
+  protected readonly rounds = signal(1);
+  protected readonly hasRounds = computed(() => hasRounds({ rows: this.rows() }));
   protected readonly scoring = signal<SheetScoring>('highest');
   protected readonly open = signal<string | null>(null);
   protected readonly dirty = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  /** A number was refused and its field shows the old one again: Save mustn't quietly save that. */
+  private refused = false;
   private filledFor: string | null = null;
+  private filledWith: Scoresheet | null = null;
 
   constructor() {
     inject(PageTitle).follow(computed(() => (this.name() ? `${this.name()} scoresheet` : null)));
 
-    // Starts from the saved sheet, once: a sync mustn't replace what is being typed.
+    // Follows the saved sheet until something is changed here: a save or sync can still be arriving when
+    // the page opens, but mustn't replace what is being typed.
     effect(() => {
       const key = JSON.stringify(this.game());
       const plays = this.plays.plays();
-      if (!this.loaded() || plays === undefined || this.filledFor === key) return;
-      this.filledFor = key;
       const saved = this.saved();
+      if (!this.loaded() || plays === undefined) return;
       const won = plays.find(p => p.id === this.playId())?.scoring;
       untracked(() => {
+        const opened = this.filledFor !== key;
+        if (!opened && (this.dirty() || this.busy() || saved === this.filledWith)) return;
+        this.filledFor = key;
+        this.filledWith = saved;
         this.rows.set(saved?.rows ?? [newRow()]);
+        this.rounds.set(saved?.rounds ?? 1);
         this.scoring.set(saved?.scoring ?? (won && won !== 'none' ? won : 'highest'));
         this.dirty.set(false);
         this.error.set('');
-        this.open.set(null);
+        if (opened) this.open.set(null);
       });
     });
   }
@@ -119,18 +130,63 @@ export class ScoresheetPageComponent {
     setTimeout(() => document.getElementById(`row-${this.rows().at(-1)!.id}`)?.focus());
   }
 
-  protected change(row: SheetRow, fields: Partial<SheetRow>): void {
-    this.rows.update(rows => rows.map(r => (r.id === row.id ? { ...r, ...fields } : r)));
+  /**
+   * `fields` gets the row as it is now: the one on the page is older when a number typed just before
+   * this was saved by the same tap.
+   */
+  protected change({ id }: SheetRow, fields: Partial<SheetRow> | ((row: SheetRow) => Partial<SheetRow>)): void {
+    this.rows.update(rows => fixNeeds(rows.map(r => (r.id === id ? { ...r, ...(typeof fields === 'function' ? fields(r) : fields) } : r)), rows));
+    this.changed();
+  }
+
+  private changed(): void {
     this.dirty.set(true);
     this.error.set('');
+    this.refused = false;
+  }
+
+  protected setRounds(rounds: number): void {
+    this.rounds.set(rounds);
+    this.changed();
+  }
+
+  protected badRounds(): void {
+    this.refuse(`The number of rounds is a whole number from 1 to ${MAX_ROUNDS}.`);
+  }
+
+  /** The rows this one can be linked to. */
+  protected others(row: SheetRow): SheetRow[] {
+    return this.rows().filter(r => r.id !== row.id);
+  }
+
+  protected needed(row: SheetRow): SheetRow | undefined {
+    return this.rows().find(r => r.id === row.needs?.rowId);
+  }
+
+  protected setNeed(row: SheetRow, event: Event): void {
+    const needed = this.rows().find(r => r.id === this.text(event));
+    this.change(row, { needs: needed ? needFor(needed) : null });
+  }
+
+  protected setAtLeast(row: SheetRow, atLeast: number): void {
+    this.change(row, ({ needs }) => ({ needs: needs && { ...needs, atLeast } }));
+  }
+
+  protected toggleNeeded(row: SheetRow, option: SheetOption): void {
+    this.change(row, ({ needs }) => ({
+      needs: needs && { ...needs, options: needs.options.includes(option.id) ? needs.options.filter(id => id !== option.id) : [...needs.options, option.id] },
+    }));
   }
 
   protected setKind(row: SheetRow, event: Event): void {
     const kind = (event.target as HTMLSelectElement).value as RowKind;
-    const options = kind === 'choice' && row.options.length === 0
-      ? [{ id: localId(), label: 'No', points: 0 }, { id: localId(), label: 'Yes', points: 1 }]
-      : row.options;
-    this.change(row, { kind, options, points: kind === 'count' ? (row.points ?? 1) : row.points });
+    this.change(row, ({ options, points }) => ({
+      kind,
+      options: kind === 'choice' && options.length === 0
+        ? [{ id: localId(), label: 'No', points: 0 }, { id: localId(), label: 'Yes', points: 1 }]
+        : options,
+      points: kind === 'count' ? (points ?? 1) : points,
+    }));
   }
 
   protected text(event: Event): string {
@@ -142,19 +198,24 @@ export class ScoresheetPageComponent {
   }
 
   protected setOption(row: SheetRow, option: SheetOption, fields: Partial<SheetOption>): void {
-    this.change(row, { options: row.options.map(o => (o.id === option.id ? { ...o, ...fields } : o)) });
+    this.change(row, ({ options }) => ({ options: options.map(o => (o.id === option.id ? { ...o, ...fields } : o)) }));
   }
 
   protected addOption(row: SheetRow): void {
-    this.change(row, { options: [...row.options, { id: localId(), label: '', points: 0 }] });
+    this.change(row, ({ options }) => ({ options: [...options, { id: localId(), label: '', points: 0 }] }));
   }
 
   protected removeOption(row: SheetRow, option: SheetOption): void {
-    this.change(row, { options: row.options.filter(o => o.id !== option.id) });
+    this.change(row, ({ options }) => ({ options: options.filter(o => o.id !== option.id) }));
   }
 
   protected badPoints(): void {
-    this.error.set('Points are numbers with at most two decimals.');
+    this.refuse('Points are numbers with at most two decimals.');
+  }
+
+  private refuse(why: string): void {
+    this.error.set(why);
+    this.refused = true;
   }
 
   protected move(index: number, by: -1 | 1): void {
@@ -167,7 +228,7 @@ export class ScoresheetPageComponent {
   }
 
   protected remove(row: SheetRow): void {
-    this.rows.update(rows => rows.filter(r => r.id !== row.id));
+    this.rows.update(rows => fixNeeds(rows.filter(r => r.id !== row.id), rows));
     this.dirty.set(true);
   }
 
@@ -175,15 +236,21 @@ export class ScoresheetPageComponent {
   protected use(content: SheetContent): void {
     if (this.rows().some(r => r.name.trim()) && !confirm('Replace the rows here with these?')) return;
     this.rows.set(content.rows);
+    this.rounds.set(content.rounds ?? 1);
     this.scoring.set(content.scoring);
-    this.dirty.set(true);
-    this.error.set('');
+    this.changed();
   }
 
   protected async save(): Promise<void> {
     if (this.busy()) return;
-    // A row added and never filled in isn't worth complaining about.
-    const rows = this.rows().filter(r => r.name.trim() || r.kind !== 'number').map(cleanRow);
+    if (this.refused) {
+      // The message is on the screen; saving again accepts the number the field went back to.
+      this.refused = false;
+      return;
+    }
+    // A row added and never filled in isn't worth complaining about, unless another one needs it.
+    const linked = new Set(this.rows().map(r => r.needs?.rowId));
+    const rows = this.rows().filter(r => r.name.trim() || r.kind !== 'number' || linked.has(r.id)).map(cleanRow);
     const problem = problemWith(rows);
     this.error.set(problem);
     if (problem) return;
@@ -192,7 +259,7 @@ export class ScoresheetPageComponent {
     if (lost.length > 0 && !confirm(`Scores already entered for ${lost.join(', ')} don’t fit the changed scoresheet and will be removed from this play. Save anyway?`)) return;
     this.busy.set(true);
     try {
-      await this.sheets.save(this.game(), { scoring: this.scoring(), rows }, this.playId());
+      await this.sheets.save(this.game(), { scoring: this.scoring(), rows, rounds: this.rounds() }, this.playId());
       this.dirty.set(false);
       await this.leave();
     } catch {

@@ -8,7 +8,7 @@ import { liveSignal } from '../sync/live-signal';
 import { Change, SyncStore } from '../sync/sync-store';
 import { withScoring } from './play-result';
 import { Scoresheet } from './play.types';
-import { SheetContent, changeRows, cleanRow, withSheet } from './scoresheet';
+import { SheetContent, changeRows, cleanRow, hasRounds, withSheet } from './scoresheet';
 
 /** Never change this: the same game's sheet saved again would become a second record. */
 const NAMESPACE = '5c9a3d0e-7b14-4e0b-a2f6-1f8d6b7e9a35';
@@ -54,13 +54,17 @@ export class ScoresheetsService {
     const rows = content.rows.map(cleanRow);
     await db.transaction('rw', [db.scoresheets, db.plays, db.outbox], async () => {
       const { bggId, placeholderId } = game;
-      const createdAt = (await db.scoresheets.get(id))?.createdAt ?? new Date().toISOString();
-      const changes: Change[] = [{ op: 'upsert', table: 'scoresheets', record: { id, bggId, placeholderId, scoring: content.scoring, rows, createdAt } }];
+      const before = await db.scoresheets.get(id);
+      const createdAt = before?.createdAt ?? new Date().toISOString();
+      const rounds = content.rounds ?? 1;
+      const changes: Change[] = [{ op: 'upsert', table: 'scoresheets', record: { id, bggId, placeholderId, scoring: content.scoring, rows, rounds, createdAt } }];
       const play = playId ? await db.plays.get(playId) : undefined;
       if (play) {
         const unscored = play.status === 'in_progress' && play.players.every(p => p.score === null);
         const scored = unscored ? withScoring(play, content.scoring) : play;
-        const record = scored.sheet ? withSheet(scored, scored.sheet, changeRows(scored.sheet, rows).sheet) : scored;
+        // Rounds added or removed during the play stay, unless the sheet's own number was changed.
+        const newRounds = scored.sheet && (rounds !== (before?.rounds ?? 1) || !hasRounds(scored.sheet)) ? rounds : undefined;
+        const record = scored.sheet ? withSheet(scored, scored.sheet, changeRows(scored.sheet, rows, newRounds).sheet) : scored;
         if (record !== play) changes.push({ op: 'upsert', table: 'plays', record });
       }
       if (this.dbs.db() !== db) throw new Error('The user changed while saving');

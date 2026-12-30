@@ -136,6 +136,105 @@ describe('scoresheets on the device', () => {
     expect(TestBed.inject(Router).url).toBe('/games/7/scoresheet');
   });
 
+  it('plays Ra: three rounds, and Niles that only score with a Flood', async () => {
+    const id = await plays.start({ bggId: 7 }, 'Ra');
+    const screen = await open(`/games/7/scoresheet?play=${id}`);
+    await screen.type('Number of rounds', '31');
+    expect(screen.el().querySelector('[role="alert"]')!.textContent).toContain('from 1 to 30');
+    expect(screen.field('Number of rounds')!.value).toBe('1');
+    await screen.type('Number of rounds', '3');
+    const everyRound = async () => {
+      const box = [...screen.el().querySelectorAll('label')].find(l => l.textContent!.includes('every round'))!.querySelector('input')!;
+      box.click();
+      await screen.settle();
+    };
+    await screen.type('Name of row 1', 'Flood', 'input');
+    await screen.tap('Settings of Flood');
+    await everyRound();
+    await screen.tap('Add a row');
+    await screen.type('Name of row 2', 'Nile', 'input');
+    await screen.tap('Settings of Nile');
+    await everyRound();
+    const need = screen.el().querySelector<HTMLSelectElement>('[aria-label="Row that Nile needs to score"]')!;
+    need.value = need.options[1].value;
+    need.dispatchEvent(new Event('change'));
+    await screen.settle();
+    expect(screen.field('Least Flood for Nile to score')!.value).toBe('1');
+    await screen.tap('Save scoresheet');
+
+    expect(screen.field('Nile, round 3, A')).not.toBeNull();
+    await screen.type('Nile, round 1, A', '4');
+    expect((await stored(id)).players[0].score).toBe(0);
+    expect(screen.el().querySelector('table')!.textContent).toContain('Only if Flood is at least 1');
+    await screen.type('Flood, round 1, A', '2');
+    expect((await stored(id)).players[0].score).toBe(6);
+    expect(screen.el().querySelector('table')!.textContent).not.toContain('Only if');
+  });
+
+  it('keeps rounds added during a play when only the rows change', async () => {
+    await sheets.save(game, { scoring: 'highest', rows: [hand], rounds: 3 });
+    const id = await plays.start({ bggId: 7 }, 'Ra');
+    const screen = await open(`/play/${id}?step=scores`);
+    await screen.tap('Add round');
+    await sheets.save(game, { scoring: 'highest', rows: [{ ...hand, name: 'Tiles' }], rounds: 3 }, id);
+    expect((await stored(id)).sheet!.rounds).toBe(4);
+    await sheets.save(game, { scoring: 'highest', rows: [hand], rounds: 6 }, id);
+    expect((await stored(id)).sheet!.rounds).toBe(6);
+  });
+
+  describe('the points of set choices', () => {
+    const road = { ...newRow('Road'), id: 'road', kind: 'choice' as const, options: [{ id: 'n', label: 'No', points: 0 }, { id: 'y', label: 'Yes', points: 1 }] };
+    const options = async () => (await dbs.current().scoresheets.toArray())[0].rows[0].options.map(o => o.points);
+    const yes = 'Points for choice 2 of Road';
+
+    async function openRoad() {
+      await sheets.save(game, { scoring: 'highest', rows: [road] });
+      const screen = await open('/games/7/scoresheet');
+      await screen.tap('Settings of Road');
+      // Typed, with the field still focused: on an iPhone, tapping a button doesn't take the focus.
+      const typing = (label: string, value: string) => {
+        screen.field(label)!.dispatchEvent(new Event('focus'));
+        screen.field(label)!.value = value;
+      };
+      return { ...screen, typing };
+    }
+
+    it('are saved when Save is tapped while the field has the focus', async () => {
+      const screen = await openRoad();
+      screen.typing(yes, '5');
+      await screen.tap('Save scoresheet');
+      expect(await options()).toEqual([0, 5]);
+    });
+
+    it('stay when another choice is added or deleted straight after typing', async () => {
+      const screen = await openRoad();
+      screen.typing(yes, '5');
+      await screen.tap('Add a choice');
+      expect(screen.field(yes)!.value).toBe('5');
+      screen.typing(yes, '6');
+      await screen.tap('Delete choice 3 of Road');
+      await screen.tap('Save scoresheet');
+      expect(await options()).toEqual([0, 6]);
+    });
+
+    it('show the 0 that an emptied field stands for', async () => {
+      const screen = await openRoad();
+      await screen.type('Points for choice 1 of Road', '');
+      expect(screen.field('Points for choice 1 of Road')!.value).toBe('0');
+    });
+
+    it('aren’t saved as the old ones when what was typed is refused', async () => {
+      const screen = await openRoad();
+      screen.typing(yes, '5 pts');
+      await screen.tap('Save scoresheet');
+      expect(TestBed.inject(Router).url).toBe('/games/7/scoresheet');
+      expect(screen.el().querySelector('[role="alert"]')!.textContent).toContain('Points are numbers');
+      await screen.type(yes, '5');
+      await screen.tap('Save scoresheet');
+      expect(await options()).toEqual([0, 5]);
+    });
+  });
+
   it('starts a play the way the sheet is won, and leaves the play without a copy until something is entered', async () => {
     await sheets.save(game, { scoring: 'lowest', rows: [birds] });
     const id = await plays.start({ bggId: 7 }, 'Wingspan');

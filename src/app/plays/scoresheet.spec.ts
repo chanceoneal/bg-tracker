@@ -2,7 +2,7 @@ import { suggestWinners, ranks } from './play-result';
 import { parseScore } from './parse-score';
 import { Play, PlayPlayer, PlaySheet, SheetRow } from './play.types';
 import {
-  addRound, changeRows, cleanRow, copyForPlay, newRow, problemWith, removeLastRound, roundTotal, setValue, sheetKey, toggleRow, totalOf, withSheet,
+  addRound, changeRows, cleanRow, copyForPlay, fixNeeds, needFor, newRow, problemWith, removeLastRound, roundTotal, rowText, setValue, sheetKey, toggleRow, totalOf, withSheet,
 } from './scoresheet';
 
 const row = (id: string, over: Partial<SheetRow> = {}): SheetRow => ({ ...newRow(id), id, ...over });
@@ -73,6 +73,68 @@ describe('adding up a scoresheet', () => {
 
   it('starts with the optional rows left out last time', () => {
     expect(copyForPlay({ scoring: 'highest', rows: [birds, road] }, ['road', 'birds', 'gone']).off).toEqual(['road']);
+  });
+});
+
+describe('a row that needs another', () => {
+  const flood = row('flood', { perRound: true });
+  const nile = row('nile', { perRound: true, needs: needFor(flood) });
+  const total = (rows: SheetRow[], a: PlaySheet['values'][string], over: Partial<PlaySheet> = {}) => totalOf(sheet(rows, { values: { a }, ...over }), 'a');
+
+  it('scores nothing without it, and everything with it', () => {
+    expect(total([nile, flood], { nile: [4] })).toBe(0);
+    expect(total([nile, flood], { nile: [4], flood: [0] })).toBe(0);
+    expect(total([nile, flood], { nile: [4], flood: [1] })).toBe(5);
+  });
+
+  it('changes the total when only the needed row is filled in', () => {
+    let p = setValue(play(), sheet([nile, flood]), 'a', nile, 0, 4);
+    expect(scores(p)[0]).toBe(0);
+    p = setValue(p, p.sheet!, 'a', flood, 0, 2);
+    expect(scores(p)[0]).toBe(6);
+  });
+
+  it('looks at the same round, or at all of them when it is filled in once', () => {
+    const values = { nile: [4, 5], flood: [null, 1] };
+    expect(total([nile, flood], values, { rounds: 2 })).toBe(6);
+    expect(total([row('bonus', { needs: { ...needFor(flood), atLeast: 3 } }), flood], { bonus: [10], flood: [1, 2] }, { rounds: 2 })).toBe(13);
+  });
+
+  it('can need one of a row’s choices', () => {
+    const rows = [row('inns', { needs: needFor(road) }), road];
+    expect([total(rows, { inns: [4], road: ['n'] }), total(rows, { inns: [4], road: ['y'] })]).toEqual([0, 6]);
+    expect(problemWith([{ ...rows[0], needs: { ...needFor(road), options: [] } }, road])).toContain('Pick which choice');
+  });
+
+  it('always scores when the needed row isn’t used in the play or isn’t there', () => {
+    expect(total([row('inns', { needs: needFor(road) }), road], { inns: [4] }, { off: ['road'] })).toBe(4);
+    expect(total([nile], { nile: [4] })).toBe(4);
+  });
+
+  it('loses its link with the needed row, and starts it over when that changes kind', () => {
+    expect(fixNeeds([nile], [nile, flood])[0].needs).toBeNull();
+    expect(fixNeeds([nile, { ...road, id: 'flood' }], [nile, flood])[0].needs).toMatchObject({ options: ['y'] });
+    expect(cleanRow({ ...nile, kind: 'tiebreak' }).needs).toBeNull();
+  });
+
+  it('says so, and makes a different sheet', () => {
+    expect(rowText(nile, [nile, flood])).toBe('every round · only if flood is at least 1');
+    const key = (rows: SheetRow[]) => sheetKey({ scoring: 'highest', rows });
+    expect(key([nile, flood])).not.toBe(key([{ ...nile, needs: null }, flood]));
+    expect(key([{ ...nile, needs: needFor({ ...flood, id: 'f2' }) }, { ...flood, id: 'f2' }])).toBe(key([nile, flood]));
+  });
+});
+
+describe('the number of rounds', () => {
+  it('is what a play starts with, if a row uses rounds', () => {
+    expect(copyForPlay({ scoring: 'highest', rows: [hand], rounds: 3 }).rounds).toBe(3);
+    expect(copyForPlay({ scoring: 'highest', rows: [birds], rounds: 3 }).rounds).toBe(1);
+    expect(copyForPlay({ scoring: 'highest', rows: [hand] }).rounds).toBe(1);
+  });
+
+  it('never drops a filled-in round when lowered', () => {
+    const used = sheet([hand], { rounds: 5, values: { a: { hand: [1, null, 2, null, null] } } });
+    expect([changeRows(used, [hand], 2).sheet.rounds, changeRows(used, [hand], 4).sheet.rounds, changeRows(used, [hand]).sheet.rounds]).toEqual([3, 4, 5]);
   });
 });
 

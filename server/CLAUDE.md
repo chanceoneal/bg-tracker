@@ -60,6 +60,7 @@ Every error response is JSON `{ "error": string }`, including validation (400), 
 ## Scoresheets
 
 - `scoresheets` is a synced table, one record per user and game or placeholder. A play's `sheet` is its own copy of the rows with the values entered (`src/plays/sheet-schemas.ts`), so changing a sheet never touches a play.
+- A row's `needs` names another row that must be filled in for it to score. Only the device works that out; a link to a row that isn't there is accepted and ignored.
 - The totals are in each player's `score`. Never refuse a play because its sheet doesn't add up: the device would drop it. Values for unknown players and rows are left out.
 - `GET /api/friends/scoresheets/:bggId` returns friends' sheets to copy. People at a game night who aren't friends are never included, unlike in `/api/friends/collections`.
 

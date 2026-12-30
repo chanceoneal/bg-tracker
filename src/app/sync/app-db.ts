@@ -25,7 +25,7 @@ export const DEVICE_FIELDS: Record<SyncedTableName, string[]> = {
   ratings: ['id', 'bggId', 'rating', 'ratedAt'],
   play_photos: ['id', 'playId', 'width', 'height', 'bytes', 'takenAt'],
   play_marks: ['id', 'kind', 'playId', 'otherPlayId'],
-  scoresheets: ['id', 'bggId', 'placeholderId', 'scoring', 'rows'],
+  scoresheets: ['id', 'bggId', 'placeholderId', 'scoring', 'rows', 'rounds'],
   game_nights: ['id', 'hostUserId', 'startedAt', 'endedAt'],
   night_people: ['id', 'nightId', 'userId', 'name', 'sharesLists'],
   night_games: ['id', 'nightId', 'bggId', 'name', 'kind', 'ownerId'],
@@ -34,7 +34,7 @@ export const DEVICE_FIELDS: Record<SyncedTableName, string[]> = {
  * Fields added to a table after it was first released. One the device's copy doesn't have yet is left
  * out of a push instead of sent as null, and the server then keeps what it has.
  */
-export const LATER_FIELDS: ReadonlySet<string> = new Set(['sheet']);
+export const LATER_FIELDS: ReadonlySet<string> = new Set(['sheet', 'rounds']);
 export const PULLED_FIELDS: Record<PulledTableName, string[]> = {
   friend_links: ['id', 'friendId', 'friendName', 'status'],
   shared_plays: [
@@ -134,5 +134,7 @@ export class AppDb extends Dexie {
       .stores({ scoresheets: 'id, bggId, placeholderId' })
       // Also brings the plays' `sheet`, which the old version dropped.
       .upgrade(tx => tx.table('meta').delete('cursor'));
+    // The old version dropped a scoresheet's `rounds`.
+    this.version(7).upgrade(tx => tx.table('meta').delete('cursor'));
   }
 }

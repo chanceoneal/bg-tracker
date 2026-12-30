@@ -93,4 +93,16 @@ describe('AppDb', () => {
     expect([await db.plays.count(), await db.scoresheets.count()]).toEqual([1, 0]);
     db.close();
   });
+
+  it('upgrading from version 6 pulls everything again, for the rounds of scoresheets', async () => {
+    const old = new Dexie('bg-tracker-old');
+    old.version(6).stores({ scoresheets: 'id, bggId, placeholderId', meta: 'key' });
+    await old.table('scoresheets').add({ id: 'x', bggId: 1, placeholderId: null, scoring: 'highest', rows: [] });
+    await old.table('meta').put({ key: 'cursor', value: 40 });
+    old.close();
+
+    const db = new AppDb('old');
+    expect([await db.meta.count(), await db.scoresheets.count()]).toEqual([0, 1]);
+    db.close();
+  });
 });

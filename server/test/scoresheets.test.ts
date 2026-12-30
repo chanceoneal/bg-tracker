@@ -31,6 +31,17 @@ describe('scoresheets', () => {
     expect((await sheets(a))[0]).toMatchObject(record);
   });
 
+  it('stores links between rows, and rounds that a push without them keeps', async () => {
+    const a = await registerUser();
+    const flood = row({ name: 'Flood' });
+    const record: Rec = sheet({ rounds: 3, rows: [flood, row({ name: 'Nile', needs: { rowId: flood.id, atLeast: 1, options: [] } })] });
+    await pushAll(a, ['scoresheets', record]);
+    expect((await sheets(a))[0]).toMatchObject(record);
+    const { rounds: _, ...old } = record;
+    expect((await pushAll(a, ['scoresheets', { ...old, scoring: 'lowest' }]))[0]).toMatchObject({ status: 'ok' });
+    expect((await sheets(a))[0]).toMatchObject({ scoring: 'lowest', rounds: 3 });
+  });
+
   it.each([
     ['no rows', { rows: [] }],
     ['too many rows', { rows: Array.from({ length: 31 }, () => row()) }],
@@ -41,6 +52,8 @@ describe('scoresheets', () => {
     ['a tie-breaker per round', { rows: [row({ kind: 'tiebreak', perRound: true })] }],
     ['both a game and a placeholder', { placeholderId: uuid() }],
     ['neither', { bggId: null }],
+    ['too many rounds', { rounds: 31 }],
+    ['no rounds', { rounds: 0 }],
     ['no scoring', { scoring: 'none' }],
   ])('refuses %s', async (_, over) => {
     const a = await registerUser();
@@ -112,7 +125,7 @@ describe('friends’ scoresheets', () => {
     const [a, b] = await friends();
     const record = sheet();
     await pushAll(a, ['scoresheets', record], ['scoresheets', sheet({ bggId: null, placeholderId: uuid() })]);
-    expect(await offered(b)).toEqual([{ friendId: a.user.id, friendName: a.user.username, scoring: 'highest', rows: record.rows }]);
+    expect(await offered(b)).toEqual([{ friendId: a.user.id, friendName: a.user.username, scoring: 'highest', rows: record.rows, rounds: null }]);
     expect(await offered(b, 13)).toEqual([]);
     expect(await offered(a)).toEqual([]);
 

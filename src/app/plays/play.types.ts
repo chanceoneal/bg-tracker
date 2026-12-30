@@ -58,6 +58,12 @@ export type SheetScoring = Exclude<Scoring, 'none'>;
 export type RowKind = 'number' | 'count' | 'choice' | 'tiebreak';
 export type SheetOption = { id: string; label: string; points: number };
 
+/**
+ * What another row must hold for this one to score: at least `atLeast`, or for a set choice one of
+ * `options`. The one that doesn't fit the other row's kind is unused.
+ */
+export type RowNeed = { rowId: string; atLeast: number; options: string[] };
+
 /** One line of a scoresheet. `points` is only for `count`, `options` for `choice`, `lowestWins` for `tiebreak`. */
 export type SheetRow = {
   /** Unique within the sheet, and the same in the copies plays keep. */
@@ -71,6 +77,8 @@ export type SheetRow = {
   points: number | null;
   options: SheetOption[];
   lowestWins: boolean;
+  /** Without it the row always scores. Missing on rows saved before rows could be linked. */
+  needs?: RowNeed | null;
 };
 
 /** One per user and game: a BoardGameGeek game or a placeholder. */
@@ -80,6 +88,8 @@ export type Scoresheet = {
   placeholderId: string | null;
   scoring: SheetScoring;
   rows: SheetRow[];
+  /** How many rounds a play starts with. Missing or null on older sheets: one. */
+  rounds?: number | null;
   createdAt?: string;
   updatedAt: string;
 };

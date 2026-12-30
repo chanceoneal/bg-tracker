@@ -19,11 +19,13 @@ Scoring that matches each game. Someone sets up a game's rows once, and from the
 - **One sheet per game, with optional rows** switched on or off for each play, for expansions (owner, 2026-12-22).
 - Scores can be entered during the game or after it.
 - Making and filling in sheets works offline.
+- **The sheet sets how many rounds a play starts with** (owner, 2026-12-30).
+- **A row can need another row to score**, such as Niles that only count with a Flood in Ra (owner, 2026-12-30).
 
 ## Non-goals
 
 - Ready-made sheets, or one shared by the whole app.
-- Formulas beyond adding up, such as "most cards gets 5", or points that depend on another row. The player works these out and types the number.
+- Formulas beyond adding up, such as "most cards gets 5", or points worked out from another row's amount. The player works these out and types the number.
 - Several players filling in one play from their own phones. A play still belongs to whoever logs it (piece 4).
 - Stats per row (piece 7). Each play keeps its rows and values, so piece 7 can use them.
 - Filling in a sheet from a photo (piece 8).
@@ -73,8 +75,9 @@ Scoring that matches each game. Someone sets up a game's rows once, and from the
 | `bggId`, `placeholderId` | Exactly one is set. Placeholder games can have a sheet, since homemade games need one most *(proposed)* |
 | `scoring` | `highest`, `lowest`, `teams` or `coop` |
 | `rows` | JSON array, 1 to 30 rows |
+| `rounds` | How many rounds a play starts with, 1 to 30. Null on sheets from before 2026-12-30: one |
 
-A row: `{ id, name, kind, perRound, optional, points, options, lowestWins }`.
+A row: `{ id, name, kind, perRound, optional, points, options, lowestWins, needs }`.
 
 | Kind | What is entered | What it adds |
 |---|---|---|
@@ -86,6 +89,10 @@ A row: `{ id, name, kind, perRound, optional, points, options, lowestWins }`.
 - `perRound` rows are filled in once per round; the others once per game. A tie-breaker is never per round *(proposed)*.
 - `lowestWins` is for tie-breakers such as "fewest cards" *(proposed)*.
 - Names are 1 to 40 characters.
+- `needs` links a row to another one: `{ rowId, atLeast, options }`, or null. The row scores 0 until the other row holds at least `atLeast`, or for a set choice one of `options`. A tie-breaker needs nothing, since it adds no points.
+  - Two rows filled in every round are compared round by round. Otherwise all rounds of the needed row count together *(proposed)*.
+  - A needed row that is switched off for the play is ignored, so the row scores *(proposed)*.
+  - The amount entered stays visible, with "Only if Flood is at least 1" under it.
 
 **`plays`** gets an optional `sheet`, null when the play has none:
 
@@ -118,7 +125,7 @@ Pure functions in `plays/scoresheet.ts`, so the rules are tested without screens
 - The play takes its copy of the sheet **when the first value is entered or an optional row is switched** *(proposed)*. Until then it follows the game's sheet. **Save play** on the players screen still saves without scores.
 - **Just totals** switches this play to simple scores. If values were entered it asks first, then keeps the totals and drops the rest. **Use the scoresheet** switches back.
 - **Optional rows** are chips above the table, "Nectar", on or off. They start as in the last play of this game *(proposed)*. Switching a row off keeps its values, so switching it on again brings them back.
-- **Rounds:** a play starts with one, and **Add round** adds the next. The last round can be removed, asking first if it has values.
+- **Rounds:** a play starts with the sheet's number, and **Add round** adds the next. Changing the sheet's number from a play changes that play too, but never drops a round with values. The last round can be removed, asking first if it has values.
 - A finished play can be edited the same way on its page. A finished play without a sheet can be given one there.
 
 **The table** (on phone and computer):

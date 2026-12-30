@@ -25,6 +25,10 @@ export const sheetRowSchema = v.pipe(
     points: v.nullable(points),
     options: v.array(v.object({ id: localId('Option id'), label: label('Option'), points })),
     lowestWins: v.boolean(),
+    /** What another row must hold for this one to score. Older app versions leave it out; one that names no row is ignored. */
+    needs: v.optional(
+      v.nullable(v.object({ rowId: localId('Needed row id'), atLeast: points, options: v.pipe(v.array(localId('Option id')), v.maxLength(10, 'At most 10 options')) })),
+    ),
   }),
   v.check((r) => (r.kind === 'count') === (r.points !== null), 'Points are for rows that count items'),
   v.check((r) => (r.kind === 'choice' ? r.options.length >= 2 && r.options.length <= 10 : r.options.length === 0), 'A choice row needs 2 to 10 options'),
@@ -39,6 +43,8 @@ const rows = v.pipe(
   v.check((items) => unique(items), 'Row ids must be unique'),
 );
 
+const rounds = v.pipe(v.number(), v.integer('rounds must be a whole number'), v.minValue(1), v.maxValue(MAX_ROUNDS, `At most ${MAX_ROUNDS} rounds`));
+
 export const scoresheetSchema = v.pipe(
   v.object({
     id: v.pipe(v.string(), v.uuid('id must be a UUID')),
@@ -46,6 +52,8 @@ export const scoresheetSchema = v.pipe(
     placeholderId: v.nullable(v.pipe(v.string(), v.uuid('placeholderId must be a UUID'))),
     scoring: v.picklist(SHEET_SCORINGS, 'scoring must be highest, lowest, coop or teams'),
     rows,
+    /** How many rounds a play starts with. */
+    rounds: v.optional(v.nullable(rounds)),
   }),
   v.check((s) => (s.bggId === null) !== (s.placeholderId === null), 'A scoresheet needs either a game or a placeholder, not both'),
 );
@@ -55,7 +63,7 @@ const entered = v.nullable(v.union([v.pipe(v.number(), v.check(twoDecimals)), v.
 /** A play's copy of the rows and what was entered. Whether it adds up is never checked: that would lose the play. */
 export const playSheetSchema = v.object({
   rows,
-  rounds: v.pipe(v.number(), v.integer('rounds must be a whole number'), v.minValue(1), v.maxValue(MAX_ROUNDS, `At most ${MAX_ROUNDS} rounds`)),
+  rounds,
   /** Optional rows not used in this play. */
   off: v.pipe(v.array(v.string()), v.maxLength(MAX_ROWS)),
   /** Player id, then row id, to one value per round. */
