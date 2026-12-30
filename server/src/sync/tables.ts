@@ -103,8 +103,9 @@ const ratings: SyncedTable = {
 /** One per user and game, with an ID the device derives. */
 const scoresheets: SyncedTable = {
   name: 'scoresheets',
-  fields: { bggId: 'bgg_id', placeholderId: 'placeholder_id', scoring: 'scoring', rows: 'rows' },
+  fields: { bggId: 'bgg_id', placeholderId: 'placeholder_id', scoring: 'scoring', rows: 'rows', rounds: 'rounds' },
   json: ['rows'],
+  keepIfMissing: ['rounds'],
   schema: scoresheetSchema,
   ...ownerOnly,
 };

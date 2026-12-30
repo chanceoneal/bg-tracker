@@ -19,11 +19,11 @@ import { ui } from './ui';
         </summary>
         <ul class="border-t border-gray-200 px-3.5 py-2 dark:border-gray-700">
           @for (row of offer.rows; track row.id) {
-            <li class="py-1 wrap-anywhere">{{ row.name }} <span class="text-[13px]" [class]="ui.muted">{{ rowText(row) }}</span></li>
+            <li class="py-1 wrap-anywhere">{{ row.name }} <span class="text-[13px]" [class]="ui.muted">{{ rowText(row, offer.rows) }}</span></li>
           }
         </ul>
         <div class="px-3.5 pb-3">
-          <button type="button" [class]="ui.secondary" class="w-full" (click)="use.emit({ scoring: offer.scoring, rows: offer.rows })">Use this one</button>
+          <button type="button" [class]="ui.secondary" class="w-full" (click)="use.emit({ scoring: offer.scoring, rows: offer.rows, rounds: offer.rounds })">Use this one</button>
         </div>
       </details>
     }
@@ -45,7 +45,7 @@ export class SheetOffersComponent {
     const fromPlays = this.plays
       .history()
       .filter(p => p.loggedBy && p.sheet && p.bggId === this.bggId())
-      .map(p => ({ friendName: p.loggedBy!, scoring: p.scoring === 'none' ? ('highest' as const) : p.scoring, rows: p.sheet!.rows }));
+      .map(p => ({ friendName: p.loggedBy!, scoring: p.scoring === 'none' ? ('highest' as const) : p.scoring, rows: p.sheet!.rows, rounds: p.sheet!.rounds }));
     const current = this.current();
     const seen = new Set(current ? [sheetKey(current)] : []);
     const people = new Set<string>();

@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 
 import { PlayPlayer, PlaySheet, SheetRow, SheetValue } from '../play.types';
-import { isOn, pointsFor, roundTotal, valueAt } from '../scoresheet';
+import { isMet, isOn, needText, pointsAt, roundTotal, valueAt } from '../scoresheet';
 import { ui } from '../ui';
 import { ScoreInputComponent } from './score-input';
 
@@ -46,10 +46,11 @@ export type SheetEntry = { playerId: string; row: SheetRow; round: number; value
                   </th>
                   @for (player of players(); track player.id) {
                     @let value = valueAt(sheet(), player.id, line.row.id, line.round);
-                    @let points = pointsFor(line.row, value);
+                    @let points = pointsAt(sheet(), player.id, line.row, line.round);
+                    @let missing = value !== null && !isMet(sheet(), player.id, line.row, line.round);
                     <td class="text-right align-top tabular-nums" [class]="cell">
                       @if (!editable()) {
-                        @if (line.row.kind === 'choice' || line.row.kind === 'count') {
+                        @if (line.row.kind === 'choice' || line.row.kind === 'count' || missing) {
                           {{ points ?? '–' }}
                           @if (value !== null) { <span class="block text-xs wrap-anywhere" [class]="ui.muted">{{ shown(line.row, value) }}</span> }
                         } @else { {{ value ?? '–' }} }
@@ -66,10 +67,11 @@ export type SheetEntry = { playerId: string; row: SheetRow; round: number; value
                           (entered)="enter(player.id, line.row, line.round, $event)"
                           (refused)="refused.emit(line.row.kind === 'count' ? 'Type how many as a whole number.' : 'Scores are numbers with at most two decimals.')"
                           (keydown.enter)="next($event)" />
-                        @if (line.row.kind === 'count' && points !== null) {
+                        @if ((line.row.kind === 'count' || missing) && points !== null) {
                           <span class="block pt-0.5 text-xs" [class]="ui.muted">{{ points }} pts</span>
                         }
                       }
+                      @if (missing) { <span class="block text-xs wrap-anywhere" [class]="ui.muted">Only if {{ needText(line.row, sheet().rows) }}</span> }
                     </td>
                   }
                 }
@@ -110,7 +112,9 @@ export class SheetTableComponent {
   protected readonly ui = ui;
   protected readonly cell = 'border-b border-gray-200 bg-white px-1.5 py-1.5 dark:border-gray-700 dark:bg-gray-800';
   protected readonly valueAt = valueAt;
-  protected readonly pointsFor = pointsFor;
+  protected readonly pointsAt = pointsAt;
+  protected readonly isMet = isMet;
+  protected readonly needText = needText;
   protected readonly roundTotal = roundTotal;
 
   /** Rounds first: one line each when a single row repeats, else a block each. Then the rows filled in once. */
@@ -144,7 +148,7 @@ export class SheetTableComponent {
 
   /** What was entered, where the cell shows its points. */
   protected shown(row: SheetRow, value: SheetValue): string {
-    return row.kind === 'choice' ? (row.options.find(o => o.id === value)?.label ?? '') : `× ${value}`;
+    return row.kind === 'choice' ? (row.options.find(o => o.id === value)?.label ?? '') : row.kind === 'count' ? `× ${value}` : `${value}`;
   }
 
   protected enter(playerId: string, row: SheetRow, round: number, value: SheetValue): void {

@@ -25,6 +25,17 @@
       </div>
     </fieldset>
 
+    <div class="mt-4 flex items-center gap-3">
+      <span class="flex-1">
+        <span class="font-semibold">Number of rounds</span>
+        <span class="block text-[13px]" [class]="ui.muted">
+          {{ hasRounds() ? 'You can still add or remove rounds during a play.' : 'For rows set to “Filled in every round”. There are none yet.' }}
+        </span>
+      </span>
+      <app-score-input class="w-20" [whole]="true" [min]="1" [max]="maxRounds" [blank]="1" [value]="rounds()" label="Number of rounds"
+        (entered)="setRounds($event ?? 1)" (refused)="badRounds()" />
+    </div>
+
     <h2 [class]="ui.heading">Rows</h2>
     <p class="mb-2 text-[13px]" [class]="ui.muted">What you score, such as “Birds” or “Eggs”. They are added up for you.</p>
     <ul class="flex flex-col gap-2">
@@ -50,7 +61,7 @@
             </button>
           </div>
           @if (open() !== row.id) {
-            @if (rowText(row); as text) {
+            @if (rowText(row, rows()); as text) {
               <p class="px-1 pt-1.5 text-[13px] wrap-anywhere" [class]="ui.muted">{{ text }}</p>
             }
           } @else {
@@ -76,7 +87,7 @@
                     <input type="text" autocomplete="off" [maxLength]="maxLabel" [class]="ui.input" class="min-w-0 flex-1"
                       [attr.aria-label]="'Choice ' + (n + 1) + ' of ' + named" [value]="option.label"
                       (input)="setOption(row, option, { label: text($event) })" />
-                    <app-score-input class="w-20" [value]="option.points" [label]="'Points for choice ' + (n + 1) + ' of ' + named"
+                    <app-score-input class="w-20" [value]="option.points" [blank]="0" [label]="'Points for choice ' + (n + 1) + ' of ' + named"
                       (entered)="setOption(row, option, { points: $event ?? 0 })" (refused)="badPoints()" />
                     <button type="button" [class]="icon" [disabled]="row.options.length <= 2" [attr.aria-label]="'Delete choice ' + (n + 1) + ' of ' + named"
                       (click)="removeOption(row, option)"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -97,6 +108,36 @@
                   <input type="checkbox" class="size-5" [checked]="row.perRound" (change)="change(row, { perRound: checked($event) })" />
                   Filled in every round
                 </label>
+                @if (others(row).length > 0) {
+                  <label class="flex items-center gap-3">
+                    <span class="flex-1">Only scores with</span>
+                    <select [class]="ui.input" class="max-w-[60%] min-w-0" [attr.aria-label]="'Row that ' + named + ' needs to score'" (change)="setNeed(row, $event)">
+                      <option value="" [selected]="!row.needs">Always scores</option>
+                      @for (other of others(row); track other.id) {
+                        <option [value]="other.id" [selected]="other.id === row.needs?.rowId">{{ other.name || 'Unnamed row' }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+                @if (needed(row); as needed) {
+                  @if (needed.kind === 'choice') {
+                    <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'Choices of ' + needed.name + ' that let ' + named + ' score'">
+                      @for (option of needed.options; track option.id) {
+                        <button type="button" [class]="ui.chip + ' ' + (row.needs!.options.includes(option.id) ? ui.chipOn : ui.chipOff)"
+                          [attr.aria-pressed]="row.needs!.options.includes(option.id)" (click)="toggleNeeded(row, option)">{{ option.label }}</button>
+                      }
+                    </div>
+                  } @else {
+                    <div class="flex items-center gap-3">
+                      <span class="flex-1">{{ needed.name || 'That row' }} is at least</span>
+                      <app-score-input class="w-24" [value]="row.needs!.atLeast" [blank]="1" [label]="'Least ' + needed.name + ' for ' + named + ' to score'"
+                        (entered)="setAtLeast(row, $event ?? 1)" (refused)="badPoints()" />
+                    </div>
+                  }
+                  @if (needed.perRound && !row.perRound) {
+                    <p class="text-[13px]" [class]="ui.muted">All rounds of {{ needed.name || 'that row' }} count together.</p>
+                  }
+                }
               }
               <label class="flex min-h-11 items-center gap-2">
                 <input type="checkbox" class="size-5" [checked]="row.optional" (change)="change(row, { optional: checked($event) })" />
