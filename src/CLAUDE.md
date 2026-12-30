@@ -116,6 +116,7 @@ export class Example {
 
 - Routes defined in `app.routes.ts` as a `Routes` array; load every screen with `loadComponent` and give it a `title` (the frame's header and the browser tab show it). A screen with a title of its own calls `inject(PageTitle).follow(signal)`; `data: { back: '/games' }` adds a back arrow to the header
 - `provideRouter(routes)` in `app.config.ts`
+- The frame's `<main>` scrolls, not the window, so its header and bars stay put on iOS. `PageScroller` (`shell/page-scroller.ts`) makes the router's scroll restoration use it. Inside a screen, `sticky` is relative to `<main>`, so leave no room for the header or the bars
 - `<router-outlet />` in `app.html` for route content
 - Use `RouterLink` directive for navigation
 - Screens for logged-in users are children of the `ShellComponent` route; its tabs are listed in `shell/shell.ts`

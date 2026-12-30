@@ -1,3 +1,4 @@
+import { ViewportScroller } from '@angular/common';
 import { ApplicationConfig, inject, isDevMode, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { TitleStrategy, provideRouter, withInMemoryScrolling } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
@@ -9,6 +10,7 @@ import { PhotoUploader } from './photos/photo-uploader';
 import { PlaceholderPlays } from './plays/placeholder-plays';
 import { authInterceptor } from './services/auth.interceptor';
 import { AppUpdate } from './shell/app-update';
+import { PageScroller } from './shell/page-scroller';
 import { PageTitle } from './shell/page-title';
 import { SyncEngine } from './sync/sync-engine';
 import { SYNC_SCHEDULER } from './sync/sync-store';
@@ -18,6 +20,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'enabled' })),
+    { provide: ViewportScroller, useClass: PageScroller },
     { provide: TitleStrategy, useExisting: PageTitle },
     provideHttpClient(withInterceptors([authInterceptor])),
     { provide: SYNC_SCHEDULER, useExisting: SyncEngine },

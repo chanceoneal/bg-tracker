@@ -1,7 +1,7 @@
 @if (table.night(); as night) {
   <app-share-prompt [night]="night" />
   <div class="nav:grid nav:grid-cols-[260px_1fr] nav:items-start nav:gap-7">
-    <section aria-label="Filters" class="flex flex-col gap-3 nav:sticky nav:top-24">
+    <section aria-label="Filters" class="flex flex-col gap-3 nav:sticky nav:top-4">
       <div class="flex items-center justify-between gap-3">
         <span class="font-semibold">Players</span>
         <span class="flex items-center gap-1">
@@ -110,7 +110,7 @@
         <app-bgg-credit class="mt-4" />
 
         @if (picked.matches.length > 0) {
-          <div class="sticky z-10 mt-4 nav:bottom-4" [class]="plays.inProgress().length ? 'bottom-[calc(8rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))]'">
+          <div class="sticky bottom-2 z-10 mt-4 nav:bottom-4">
             <button type="button" [class]="ui.primary" class="shadow-lg" (click)="roll()"><i class="fa-solid fa-dice" aria-hidden="true"></i>Pick for us</button>
           </div>
         }

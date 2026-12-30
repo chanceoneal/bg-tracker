@@ -4,6 +4,11 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The frame doesn't scroll, so pulling a page past its end must not move it. */
+html {
+  @apply overscroll-none;
+}
+
 @theme {
   /* 760px: side menu from here up, bottom tabs below. */
   --breakpoint-nav: 47.5rem;

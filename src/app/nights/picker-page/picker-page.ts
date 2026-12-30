@@ -39,7 +39,7 @@ const MISSING: Record<Missing, string> = { players: 'player count', time: 'play 
 })
 export class PickerPageComponent {
   protected readonly table = inject(TableService);
-  protected readonly plays = inject(PlaysService);
+  private readonly plays = inject(PlaysService);
   private readonly dbs = inject(DbService);
   private readonly router = inject(Router);
   protected readonly ui = ui;

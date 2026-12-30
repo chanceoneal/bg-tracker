@@ -319,4 +319,36 @@ describe('ShellComponent', () => {
     await settle();
     expect(menu.querySelector('[data-popover]')).toBeNull();
   });
+
+  describe('when the keyboard closes', () => {
+    let viewport: EventTarget & { height: number; scale: number };
+    const scrollTo = vi.fn();
+
+    beforeEach(() => {
+      viewport = Object.assign(new EventTarget(), { height: 800, scale: 1 });
+      vi.stubGlobal('visualViewport', viewport);
+      vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+      vi.spyOn(window, 'scrollTo').mockImplementation(scrollTo);
+      scrollTo.mockReset();
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    function resize(height: number, scale = 1) {
+      Object.assign(viewport, { height, scale });
+      viewport.dispatchEvent(new Event('resize'));
+    }
+
+    it('puts a shifted window back, but not while the keyboard is open or the page is zoomed', async () => {
+      await render();
+      resize(450);
+      resize(400, 2);
+      expect(scrollTo).not.toHaveBeenCalled();
+      resize(800);
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    });
+  });
 });

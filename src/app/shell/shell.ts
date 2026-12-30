@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, DOCUMENT, DestroyRef, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -21,6 +21,9 @@ export const TABS: { path: string; label: string; icon: string }[] = [
   { path: '/friends', label: 'Friends', icon: 'fa-user-group' },
   { path: '/stats', label: 'Stats', icon: 'fa-chart-simple' },
 ];
+
+/** The keyboard hides more of the window than this; a browser's own bars hide less. */
+const KEYBOARD_PX = 120;
 
 /**
  * The frame around every logged-in screen. The header shows the page's title and, for routes with
@@ -58,6 +61,28 @@ export class ShellComponent {
   /** How many friend requests wait for an answer, on the Friends tab; 0 for none and for other tabs. */
   protected waiting(path: string): number {
     return path === '/friends' ? this.friends.incoming().length : 0;
+  }
+
+  constructor() {
+    this.undoKeyboardShift();
+  }
+
+  /**
+   * iOS shifts the window to show a field above the keyboard, and sometimes leaves it shifted once the
+   * keyboard is gone. The window has nothing to scroll here, so then it belongs at the top.
+   */
+  private undoKeyboardShift(): void {
+    const document = inject(DOCUMENT);
+    const window = document.defaultView!;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const reset = () => {
+      const zoomed = viewport.scale !== 1;
+      const keyboardOpen = document.documentElement.clientHeight - viewport.height > KEYBOARD_PX;
+      if (!zoomed && !keyboardOpen) window.scrollTo(0, 0);
+    };
+    viewport.addEventListener('resize', reset);
+    inject(DestroyRef).onDestroy(() => viewport.removeEventListener('resize', reset));
   }
 
   private routeBack(): string | null {
