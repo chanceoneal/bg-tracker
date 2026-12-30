@@ -94,6 +94,11 @@ export function copyForPlay(content: SheetContent, lastOff: string[] = []): Play
   return { rows: content.rows, rounds: hasRounds(content) ? (content.rounds ?? 1) : 1, off: content.rows.filter(r => r.optional && lastOff.includes(r.id)).map(r => r.id), values: {} };
 }
 
+/** The sheet with places for at least this many rounds, when it has rounds. */
+export function withRounds(sheet: PlaySheet, rounds: number): PlaySheet {
+  return hasRounds(sheet) && sheet.rounds < rounds ? { ...sheet, rounds: Math.min(rounds, MAX_ROUNDS) } : sheet;
+}
+
 /**
  * Puts a changed sheet on the play and writes the scores it changes. A player whose total stays the
  * same keeps their score, so one typed before the sheet was used stays until a value replaces it.

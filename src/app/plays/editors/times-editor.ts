@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 
 import { Play } from '../play.types';
-import { gameSeconds, setGameMinutes, setSetupMinutes, setupSeconds } from '../play-times';
+import { gameSeconds, setGameMinutes, setSetupMinutes, setupSeconds, stopTurns } from '../play-times';
 import { PlaysService } from '../plays.service';
 import { ui } from '../ui';
 
@@ -49,7 +49,8 @@ export class TimesEditorComponent {
   }
 
   protected setGame(event: Event): Promise<void> {
-    return this.setMinutes(event, setGameMinutes);
+    // On a game still running, a length ends it.
+    return this.setMinutes(event, (play, minutes, savedAt) => setGameMinutes(minutes === null ? play : stopTurns(play, new Date()), minutes, savedAt));
   }
 
   protected setDate(event: Event): Promise<void> {

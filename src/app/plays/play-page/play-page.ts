@@ -13,6 +13,7 @@ import { GameThumbComponent } from '../game-thumb';
 import { SharedPlayComponent } from '../shared-play';
 import { shortDate } from '../play-summary';
 import { PlaysService } from '../plays.service';
+import { TurnTimesComponent } from '../turn-times';
 import { ui } from '../ui';
 
 const MAX_NOTES = 2000;
@@ -29,6 +30,7 @@ const MAX_NOTES = 2000;
     TimesEditorComponent,
     PhotosEditorComponent,
     SharedPlayComponent,
+    TurnTimesComponent,
   ],
   template: `
     @let p = play();
@@ -61,6 +63,7 @@ const MAX_NOTES = 2000;
         <app-result-editor [play]="p" />
         <h2 [class]="ui.heading">Times</h2>
         <app-times-editor [play]="p" />
+        <app-turn-times [play]="p" />
         <h2 [class]="ui.heading">Photos</h2>
         <app-photos-editor [playId]="p.id" />
         <h2 [class]="ui.heading"><label for="play-notes">Notes</label></h2>

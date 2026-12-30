@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, inject, input, output, untracked } from '@angular/core';
 
 import { PlayPlayer, PlaySheet, SheetRow, SheetValue } from '../play.types';
 import { isMet, isOn, needText, pointsAt, roundTotal, valueAt } from '../scoresheet';
@@ -6,7 +6,7 @@ import { ui } from '../ui';
 import { ScoreInputComponent } from './score-input';
 
 type Line =
-  | { key: string; kind: 'heading'; label: string }
+  | { key: string; kind: 'heading'; label: string; round?: number }
   | { key: string; kind: 'row'; label: string; row: SheetRow; round: number; name: string }
   | { key: string; kind: 'subtotal'; label: string; round: number };
 
@@ -18,7 +18,7 @@ export type SheetEntry = { playerId: string; row: SheetRow; round: number; value
   imports: [ScoreInputComponent],
   host: { class: 'block' },
   template: `
-    <div class="max-h-[70dvh] overflow-auto" [class]="ui.card" tabindex="0" role="region" aria-label="Scoresheet">
+    <div class="overflow-auto" [class]="ui.card + ' ' + (short() ? 'max-h-[56dvh]' : 'max-h-[70dvh]')" tabindex="0" role="region" aria-label="Scoresheet">
       <table class="min-w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
@@ -32,7 +32,7 @@ export type SheetEntry = { playerId: string; row: SheetRow; round: number; value
         </thead>
         <tbody>
           @for (line of lines(); track line.key) {
-            <tr>
+            <tr [attr.data-line]="line.key">
               @switch (line.kind) {
                 @case ('heading') {
                   <th scope="colgroup" [attr.colspan]="players().length + 1" class="text-left text-[13px] font-semibold" [class]="cell + ' ' + ui.muted">
@@ -106,6 +106,10 @@ export class SheetTableComponent {
   readonly editable = input(false);
   /** Player ID to rank, to mark who is ahead. */
   readonly ranks = input<ReadonlyMap<string, number>>(new Map());
+  /** Leaves room on the screen for buttons below it. */
+  readonly short = input(false);
+  /** The round to scroll to, from 1. */
+  readonly round = input<number | null>(null);
   readonly entered = output<SheetEntry>();
   /** What was wrong with what was typed. */
   readonly refused = output<string>();
@@ -116,6 +120,29 @@ export class SheetTableComponent {
   protected readonly isMet = isMet;
   protected readonly needText = needText;
   protected readonly roundTotal = roundTotal;
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** Where each round starts. Worked out apart from the values, so typing one doesn't scroll. */
+  private readonly roundLine = computed(() => {
+    const [sheet, round] = [this.sheet(), this.round()];
+    const repeated = sheet.rows.filter(r => r.perRound && isOn(sheet, r));
+    if (round === null || round > sheet.rounds || repeated.length === 0) return null;
+    return repeated.length === 1 ? `${repeated[0].id}:${round - 1}` : `h${round - 1}`;
+  });
+
+  constructor() {
+    afterRenderEffect(() => {
+      const key = this.roundLine();
+      if (key !== null) untracked(() => this.showLine(key));
+    });
+  }
+
+  /** Scrolls the table, not the page, to put a line under the player names. */
+  private showLine(key: string): void {
+    const line = [...this.host.querySelectorAll<HTMLElement>('tr')].find(tr => tr.dataset['line'] === key);
+    const frame = this.host.querySelector<HTMLElement>('[role="region"]')!;
+    if (line) frame.scrollTop += line.getBoundingClientRect().top - frame.getBoundingClientRect().top - frame.querySelector('thead')!.offsetHeight;
+  }
 
   /** Rounds first: one line each when a single row repeats, else a block each. Then the rows filled in once. */
   protected readonly lines = computed<Line[]>(() => {

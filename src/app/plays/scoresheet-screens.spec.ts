@@ -13,6 +13,7 @@ import { NetworkService } from '../sync/network.service';
 import { SYNC_SCHEDULER } from '../sync/sync-store';
 import { Play, SharedPlay } from './play.types';
 import { PlayFlowComponent } from './play-flow/play-flow';
+import { playFlowMatcher } from './play-flow/play-flow-matcher';
 import { PlayPageComponent } from './play-page/play-page';
 import { PlaysService } from './plays.service';
 import { newRow } from './scoresheet';
@@ -43,7 +44,7 @@ describe('scoresheets on the device', () => {
           { path: 'games/:bggId/scoresheet', component: ScoresheetPageComponent, canDeactivate: [(page: ScoresheetPageComponent) => page.canLeave()] },
           { path: 'games/p/:id/scoresheet', component: ScoresheetPageComponent },
           { path: 'play', component: Blank },
-          { path: 'play/:id', component: PlayFlowComponent },
+          { matcher: playFlowMatcher, component: PlayFlowComponent },
           { path: 'plays/:id', component: PlayPageComponent },
         ]),
         { provide: NetworkService, useValue: { online: signal(true) } },
@@ -67,6 +68,8 @@ describe('scoresheets on the device', () => {
   const answer = (list: object[]) => http.match(r => r.url.startsWith('/api/friends/scoresheets/')).forEach(r => r.flush({ sheets: list }));
 
   async function open(url: string) {
+    // The app does this on its first navigation; Back needs it.
+    TestBed.inject(Router).setUpLocationChangeListener();
     const harness = await RouterTestingHarness.create(url);
     const el = () => harness.fixture.nativeElement as HTMLElement;
     const settle = async () => {
@@ -102,7 +105,7 @@ describe('scoresheets on the device', () => {
 
   it('makes a sheet from the scores and goes back to them', async () => {
     const id = await withSam();
-    const screen = await open(`/play/${id}?step=scores`);
+    const screen = await open(`/play/${id}/scores`);
     answer([]);
     await screen.tap('Make a scoresheet');
     expect(TestBed.inject(Router).url).toBe(`/games/7/scoresheet?play=${id}`);
@@ -174,7 +177,7 @@ describe('scoresheets on the device', () => {
   it('keeps rounds added during a play when only the rows change', async () => {
     await sheets.save(game, { scoring: 'highest', rows: [hand], rounds: 3 });
     const id = await plays.start({ bggId: 7 }, 'Ra');
-    const screen = await open(`/play/${id}?step=scores`);
+    const screen = await open(`/play/${id}/scores`);
     await screen.tap('Add round');
     await sheets.save(game, { scoring: 'highest', rows: [{ ...hand, name: 'Tiles' }], rounds: 3 }, id);
     expect((await stored(id)).sheet!.rounds).toBe(4);
@@ -239,7 +242,7 @@ describe('scoresheets on the device', () => {
     await sheets.save(game, { scoring: 'lowest', rows: [birds] });
     const id = await plays.start({ bggId: 7 }, 'Wingspan');
     expect(await stored(id)).toMatchObject({ scoring: 'lowest', sheet: null });
-    const screen = await open(`/play/${id}?step=scores`);
+    const screen = await open(`/play/${id}/scores`);
     expect(screen.field('Birds, A')).not.toBeNull();
     expect((await stored(id)).sheet).toBeNull();
     await screen.type('Birds, A', '3');
@@ -264,7 +267,7 @@ describe('scoresheets on the device', () => {
   it('scores round by round', async () => {
     await sheets.save(game, { scoring: 'lowest', rows: [hand] });
     const id = await plays.start({ bggId: 7 }, 'Hearts');
-    const screen = await open(`/play/${id}?step=scores`);
+    const screen = await open(`/play/${id}/scores`);
     await screen.type('Points, round 1, A', '13');
     await screen.tap('Add round');
     await screen.type('Points, round 2, A', '5');
@@ -276,7 +279,7 @@ describe('scoresheets on the device', () => {
 
   it('makes a score negative with the ± button', async () => {
     const id = await plays.start({ bggId: 9 }, 'Root');
-    const screen = await open(`/play/${id}?step=scores`);
+    const screen = await open(`/play/${id}/scores`);
     const field = screen.field('A’s score')!;
     field.dispatchEvent(new Event('focus'));
     await screen.settle();
@@ -290,15 +293,18 @@ describe('scoresheets on the device', () => {
   it('goes to just totals after asking, and starts optional rows as last time', async () => {
     await sheets.save(game, { scoring: 'highest', rows: [birds, eggs] });
     const first = await plays.start({ bggId: 7 }, 'Wingspan');
-    let screen = await open(`/play/${first}?step=scores`);
+    let screen = await open(`/play/${first}/scores`);
+    const options = 'How is it won, and optional rowsHighest';
+    await screen.tap(options);
     await screen.tap('Eggs');
     expect(screen.field('Eggs, A')).toBeNull();
     await screen.type('Birds, A', '9');
     await plays.finish(first, p => p, null);
 
     const second = await plays.start({ bggId: 7 }, 'Wingspan');
-    await TestBed.inject(Router).navigateByUrl(`/play/${second}?step=scores`);
+    await TestBed.inject(Router).navigateByUrl(`/play/${second}/scores`);
     await screen.settle();
+    await screen.tap(options);
     expect(screen.button('Eggs')!.getAttribute('aria-pressed')).toBe('false');
     await screen.type('Birds, A', '4');
     vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -330,7 +336,7 @@ describe('scoresheets on the device', () => {
     const rows = [birds, eggs];
     const shared = { ...(await stored(id)), id: 'shared', status: 'finished', userId: 'S', loggedBy: 'Sam', photos: [], sheet: { rows, rounds: 1, off: [], values: {} } };
     await dbs.current().shared_plays.add(shared as SharedPlay);
-    const screen = await open(`/play/${id}?step=scores`);
+    const screen = await open(`/play/${id}/scores`);
     answer([{ friendName: 'Sam', scoring: 'lowest', rows }, { friendName: 'Priya', scoring: 'lowest', rows: [{ ...birds, id: 'b2' }, { ...eggs, id: 'e2' }] }]);
     await screen.settle();
     expect(screen.el().textContent).toContain('Sam has a scoresheet for this game');
@@ -344,7 +350,7 @@ describe('scoresheets on the device', () => {
   it('offers sheets from shared plays without a connection', async () => {
     const id = await plays.start({ bggId: 7 }, 'Wingspan');
     await dbs.current().shared_plays.add({ ...(await stored(id)), id: 's', status: 'finished', userId: 'S', loggedBy: 'Sam', photos: [], sheet: { rows: [birds], rounds: 1, off: [], values: {} } } as SharedPlay);
-    const screen = await open(`/play/${id}?step=scores`);
+    const screen = await open(`/play/${id}/scores`);
     http.match(r => r.url.startsWith('/api/friends/scoresheets/')).forEach(r => r.error(new ProgressEvent('error')));
     await screen.settle();
     expect(screen.button('Use this one')).toBeDefined();
@@ -369,7 +375,7 @@ describe('scoresheets on the device', () => {
   it('doesn’t suggest a sheet for an expansion', async () => {
     await dbs.current().games.add(makeGame(7, 'Oceania', { kind: 'expansion', baseGames: [{ bggId: 1, name: 'Wingspan' }] }));
     const id = await plays.start({ bggId: 7 }, 'Oceania');
-    const screen = await open(`/play/${id}?step=scores`);
+    const screen = await open(`/play/${id}/scores`);
     expect(screen.button('Make a scoresheet')).toBeUndefined();
   });
 

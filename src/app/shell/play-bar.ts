@@ -8,7 +8,7 @@ import { isPaused, isStale, pause, phase, resume } from '../plays/play-times';
 import { runningText } from '../plays/play-summary';
 import { PlaysService } from '../plays/plays.service';
 
-/** The newest running play, on every screen but its own, with its clock and Pause or Resume. */
+/** The newest running play, on every screen but its own (its scoresheet does show it while a clock runs), with its clock and Pause or Resume. */
 @Component({
   selector: 'app-play-bar',
   imports: [RouterLink],
@@ -51,8 +51,12 @@ export class PlayBarComponent {
   );
   protected readonly shown = computed(() => {
     const play = this.plays.inProgress()[0];
-    if (!play || this.url().split(/[?#]/)[0] === `/play/${play.id}`) return null;
-    return play;
+    if (!play) return null;
+    const [own, path] = [`/play/${play.id}`, this.url().split(/[?#]/)[0]];
+    if (path === own || path === `${own}/finish`) return null;
+    // The scoresheet has no clock of its own.
+    const timed = phase(play) === 'setup' || phase(play) === 'game';
+    return path === `${own}/scores` && !timed ? null : play;
   });
   protected readonly more = computed(() => this.plays.inProgress().length - 1);
   protected readonly running = computed(() => (this.shown() ? runningText(this.shown()!, this.now()) : ''));

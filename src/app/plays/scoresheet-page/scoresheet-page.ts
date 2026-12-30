@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 
+import { BackNavigation } from '../../shell/back-navigation';
 import { PageTitle } from '../../shell/page-title';
 import { liveSignal } from '../../sync/live-signal';
 import { PlaysService } from '../plays.service';
@@ -32,6 +33,7 @@ const KINDS: { value: RowKind; label: string }[] = [
 export class ScoresheetPageComponent {
   private readonly sheets = inject(ScoresheetsService);
   private readonly plays = inject(PlaysService);
+  private readonly back = inject(BackNavigation);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   protected readonly ui = ui;
@@ -289,7 +291,8 @@ export class ScoresheetPageComponent {
     const play = this.plays.plays()?.find(p => p.id === this.playId());
     const { bggId, placeholderId } = this.game();
     if (play?.status === 'in_progress') {
-      await this.router.navigate(['/play', play.id], { queryParams: { step: 'scores' }, replaceUrl: true });
+      // Not a new page: from the scores, back must lead to the timer.
+      this.back.back(`/play/${play.id}/scores`);
     } else if (play) {
       await this.router.navigate(['/plays', play.id], { replaceUrl: true });
     } else {

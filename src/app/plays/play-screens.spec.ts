@@ -15,6 +15,7 @@ import { SYNC_SCHEDULER } from '../sync/sync-store';
 import { ChooseGameComponent } from './choose-game/choose-game';
 import { Play } from './play.types';
 import { PlayFlowComponent } from './play-flow/play-flow';
+import { playFlowMatcher } from './play-flow/play-flow-matcher';
 import { PlayPageComponent } from './play-page/play-page';
 import { PlayTabComponent } from './play-tab/play-tab';
 import { PlaysService } from './plays.service';
@@ -42,7 +43,7 @@ describe('play screens', () => {
           { path: 'games', component: Blank },
           { path: 'play', component: PlayTabComponent, title: 'Play' },
           { path: 'play/new', component: ChooseGameComponent, title: 'Log a play' },
-          { path: 'play/:id', component: PlayFlowComponent, title: 'Play' },
+          { matcher: playFlowMatcher, component: PlayFlowComponent, title: 'Play' },
           { path: 'plays/:id', component: PlayPageComponent, title: 'Play' },
           { path: 'elsewhere', component: WithBar },
         ]),

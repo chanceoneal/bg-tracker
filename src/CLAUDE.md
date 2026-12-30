@@ -8,6 +8,7 @@ Angular 21 frontend for BgTracker — a board game tracking app.
 - **Styling:** Tailwind CSS 4 (class-based dark mode)
 - **State:** Angular Signals
 - **Icons:** FontAwesome 7, solid style only (`angular.json` leaves the other styles out)
+- **Drag and drop:** `@angular/cdk/drag-drop`
 - **Offline data:** Dexie (IndexedDB), one database per user
 - **Testing:** Vitest; `src/test-setup.ts` loads `fake-indexeddb`, so specs use a real Dexie database
 
@@ -36,7 +37,7 @@ src/
 │   ├── collection/           # Owned, Wishlist and Want to Play: CollectionService, DetailsLoader, the Collection tab
 │   ├── friends/              # Friends, requests, invite links and a friend's page: FriendsService
 │   ├── nights/               # Game nights: NightsService, the night's screens, and the picker with its pure rules
-│   ├── plays/                # The Play tab, the play flow, saved plays, guests, ratings and scoresheets; pure play-times, play-result and scoresheet
+│   ├── plays/                # The Play tab, the play flow, saved plays, guests, ratings and scoresheets; pure play-times, play-turns, play-result and scoresheet
 │   ├── stats/                # The Stats tab: figures, charts, History and head-to-head; pure filters and stats
 │   ├── photos/               # Shrinking, storing and uploading play photos
 │   ├── sync/                 # Device database, SyncStore, SyncEngine, LogoutService
@@ -96,6 +97,8 @@ export class Example {
 - Change lists through `CollectionService`, which keeps owned games off Wishlist. `DetailsLoader` fetches details for listed games the device has no copy of.
 - BoardGameGeek games are cached copies, not synced data: use `GameRepository`.
 - Change plays through `PlaysService`; times, results and changes to who plays come from the pure functions in `plays/play-times.ts`, `plays/play-result.ts` and `plays/play-players.ts`, so screens never work them out themselves. A play's `playedOn` is the device's local date when it was created, with no shift for late nights.
+- Turn timers (`play.turns`) and rounds (`play.round`) change through the pure `plays/play-turns.ts`. A clock's time is stored when it stops, and the running one goes on from `turns.since` without the play's pauses, so call `settleTurns` before anything moves or drops pauses. Read the order through `turnOrder`, never `turns.order`.
+- The play flow is one route (`play-flow-matcher.ts`): `/play/:id`, `/scores` and `/finish` keep the same screen alive. Leave the scores with `BackNavigation`, so rounds don't pile up in the history.
 - A rating's id is worked out from the user and game (`plays/rating-id.ts`), so two devices rating the same game write one record. Work it out before a Dexie transaction: hashing inside one ends it.
 - Photos are shrunk on the device, kept in `photoBlobs` and queued in `photoUploads`; `PhotoUploader` sends each one once its `play_photos` record has synced. They aren't synced data: the record is, the image is in R2.
 - Log out through `LogoutService`, which warns about unsent changes, deletes the device database and always ends logged out; the login page says so if the database couldn't be deleted. `AuthService.logout()` alone does neither.

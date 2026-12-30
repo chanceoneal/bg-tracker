@@ -83,9 +83,11 @@ const plays: SyncedTable = {
     notes: 'notes',
     nightId: 'night_id',
     sheet: 'sheet',
+    turns: 'turns',
+    round: 'round',
   },
-  json: ['pauses', 'players', 'sheet'],
-  keepIfMissing: ['sheet'],
+  json: ['pauses', 'players', 'sheet', 'turns', 'round'],
+  keepIfMissing: ['sheet', 'turns', 'round'],
   schema: playSchema,
   ...ownerOnly,
 };

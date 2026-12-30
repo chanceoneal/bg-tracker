@@ -144,6 +144,8 @@ export class PlaysService {
         notes: null,
         nightId: night?.id ?? null,
         sheet: null,
+        turns: null,
+        round: null,
         createdAt: now.toISOString(),
         updatedAt: now.toISOString(),
       };
@@ -193,6 +195,8 @@ export class PlaysService {
         scoring: 'none',
         coopResult: null,
         sheet: null,
+        turns: null,
+        round: null,
         players: play.players.map(p => ({ ...p, score: null, team: null, won: false })),
       }),
       null,
